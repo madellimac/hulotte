@@ -2,6 +2,7 @@
 """Create readable C++ StreamPU projects and guide module creation."""
 
 import argparse
+import datetime
 import difflib
 import hashlib
 import json
@@ -61,6 +62,7 @@ DEFAULT_STREAM_INTERFACE = {
 
 # Synthesis with Odatix (`hulotte synth`): supported tools, and defaults of `synth add`.
 SYNTH_TOOLS = ("vivado",)
+MIN_ODATIX_VERSION = (4, 0, 0)
 DEFAULT_SYNTH_TARGET = "xc7a100t-csg324-1"  # Nexys A7
 DEFAULT_SYNTH_FREQUENCY = 100  # MHz, default frequency of a fixed-frequency synthesis
 DEFAULT_FMAX_BOUNDS = (50, 500)  # MHz, bounds of the Fmax search
@@ -659,19 +661,20 @@ def read_verified_txt(path: Path) -> dict:
             re.findall(r"parameter\s+(?:int\s+)?([A-Z_]+)\s*=\s*(\d+)", path.read_text(encoding="utf-8"))}
 
 
-def synth_status(project_dir: Path) -> tuple[list, bool]:
-    """State of each Verilator block of src/hw: verified, modified since the check, or never verified."""
+def synth_block_states(project_dir: Path) -> tuple[dict, str]:
+    """State of each Verilator block of src/hw and of each check record, and the current RTL hash.
+
+    Returns ({block: (state, details)}, rtl_sha256), with state "verified", "MODIFIED" or "never verified".
+    """
     project_dir = validate_project_directory(project_dir)
     rtl_sha256, rtl_files = rtl_manifest(project_dir)
     blocks = sorted(path.stem for path in (project_dir / "src/hw").glob("*.sv")) if (project_dir / "src/hw").is_dir() else []
     verified_dir = project_dir / "synth/verified"
     records = {path.stem: path for path in verified_dir.glob("*.yml")} if verified_dir.is_dir() else {}
-    lines, all_verified = [], True
-    width = max([len(name) for name in [*blocks, *records]] + [5])
+    states = {}
     for block in sorted(set(blocks) | set(records)):
         if block not in records:
-            lines.append(f"{block:<{width}}  never verified")
-            all_verified = False
+            states[block] = ("never verified", "")
             continue
         record = read_verified_record(records[block])
         details = f"{record.get('test', '?')}, {record.get('date', '?')}"
@@ -687,18 +690,114 @@ def synth_status(project_dir: Path) -> tuple[list, bool]:
             problems.append(f"parameters of {verified_txt.relative_to(project_dir)} differ from the check "
                             + ", ".join(f"{name}={value}" for name, value in record["parameters"].items()))
         if problems:
-            lines.append(f"{block:<{width}}  MODIFIED        {details}; " + "; ".join(problems))
-            all_verified = False
+            states[block] = ("MODIFIED", f"{details}; " + "; ".join(problems))
         else:
             cycles = "; ".join(
                 f"{point.get('condition', '')}: latency {point.get('latency_min')}-{point.get('latency_max')}, "
                 f"interval {point.get('interval_min')}-{point.get('interval_max')}"
                 for point in record["cycles"][:3])
             more = f" (+{len(record['cycles']) - 3} more)" if len(record["cycles"]) > 3 else ""
-            lines.append(f"{block:<{width}}  verified        {details}" + (f"; {cycles}{more}" if cycles else ""))
+            states[block] = ("verified", details + (f"; {cycles}{more}" if cycles else ""))
+    return states, rtl_sha256
+
+
+def synth_status(project_dir: Path) -> tuple[list, bool]:
+    """State of each Verilator block of src/hw: verified, modified since the check, or never verified."""
+    states, _ = synth_block_states(project_dir)
+    width = max([len(name) for name in states] + [5])
+    lines = [f"{block:<{width}}  {state:<14}  {details}".rstrip() for block, (state, details) in states.items()]
     if not lines:
         lines.append("No Verilator block under src/hw.")
-    return lines, all_verified
+    return lines, all(state == "verified" for state, _ in states.values())
+
+
+def find_odatix() -> str:
+    """The odatix executable: HULOTTE_ODATIX if set, else the PATH, else next to the running Python (venv)."""
+    configured = os.environ.get("HULOTTE_ODATIX")
+    if configured:
+        if not Path(configured).is_file():
+            raise ValueError(f"HULOTTE_ODATIX does not name a file: {configured}")
+        return configured
+    found = shutil.which("odatix")
+    if found:
+        return found
+    local = Path(sys.executable).with_name("odatix")
+    if local.is_file():
+        return str(local)
+    raise ValueError(f"Odatix not found: install it with `pip install 'odatix>={'.'.join(map(str, MIN_ODATIX_VERSION))}'`")
+
+
+def odatix_version(odatix: str) -> tuple:
+    try:
+        result = subprocess.run([odatix, "--version"], capture_output=True, text=True, timeout=60)
+    except OSError as error:
+        raise ValueError(f"Cannot run {odatix}: {error}") from error
+    match = re.search(r"Odatix\s+(\d+)\.(\d+)\.(\d+)", result.stdout + result.stderr)
+    if not match:
+        raise ValueError(f"Cannot read the version of {odatix}")
+    return tuple(int(value) for value in match.groups())
+
+
+def format_frequency(frequency: float) -> str:
+    return f"{frequency:g}"
+
+
+def synth_run_command(odatix: str, tool: str, blocks: list, frequencies: Optional[list] = None, fmax: bool = False,
+                      synth_only: bool = False, targets: Optional[list] = None, jobs: Optional[int] = None,
+                      overwrite: bool = False, yes: bool = False) -> list:
+    """The Odatix command run in synth/ by `hulotte synth run`."""
+    command = [odatix, "fmax" if fmax else "synth", "-c", "odatix.yml", "-t", tool,
+               "-a", *[f"{block}/verified" for block in blocks]]
+    for target in targets or []:
+        command += ["--target", target]
+    for frequency in frequencies or []:
+        command += ["--at", format_frequency(frequency)]
+    if synth_only:
+        command += ["--until", "synthesis"]
+    if jobs is not None:
+        command += ["-j", str(jobs)]
+    if overwrite:
+        command.append("-o")
+    if yes:
+        command.append("-y")
+    return command + ["-E", "-Q"]
+
+
+def append_synth_run_record(project_dir: Path, record: dict) -> None:
+    """Append a run to synth/results/hulotte_runs.yml (YAML whose items are JSON), ignored by git."""
+    path = project_dir / "synth/results/hulotte_runs.yml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = "" if path.is_file() else ("# Runs of `hulotte synth run`: RTL hash and check state of each run, read by\n"
+                                        "# `hulotte synth report`.\nruns:\n")
+    with path.open("a", encoding="utf-8") as output:
+        output.write(header + "  - " + json.dumps(record) + "\n")
+
+
+def plan_synth_run(project_dir: Path, names: Optional[list] = None, force: bool = False) -> tuple[list, dict, str, str]:
+    """Check the blocks to synthesize; return (blocks, their states, RTL hash, tool)."""
+    project_dir = validate_project_directory(project_dir)
+    architectures = project_dir / "synth/odatix_userconfig/architectures"
+    if not (project_dir / "synth/odatix.yml").is_file() or not architectures.is_dir():
+        raise ValueError("No Odatix workspace in synth/: run `hulotte synth add` first")
+    available = sorted(path.name for path in architectures.iterdir() if (path / "_settings.yml").is_file())
+    blocks = list(dict.fromkeys(names)) if names else available
+    unknown = [block for block in blocks if block not in available]
+    if unknown:
+        raise ValueError("No Odatix architecture for: " + ", ".join(unknown)
+                         + (f" (available: {', '.join(available)})" if available else ""))
+    if not blocks:
+        raise ValueError("No block in synth/: run `hulotte synth add` first")
+    states, rtl_sha256 = synth_block_states(project_dir)
+    unverified = [block for block in blocks if states.get(block, ("never verified", ""))[0] != "verified"]
+    if unverified and not force:
+        reasons = "; ".join(f"{block}: {states.get(block, ('never verified', ''))[0]}"
+                            + (f" ({states[block][1]})" if block in states and states[block][1] else "")
+                            for block in unverified)
+        raise ValueError("Refusing to synthesize RTL that the simulation did not check (" + reasons
+                         + "). Run the test that calls mark_verified(), or pass --force.")
+    tool_match = re.search(r"^default_tool:\s*([A-Za-z0-9_]+)", (project_dir / "synth/odatix.yml").read_text(encoding="utf-8"), re.M)
+    return blocks, {block: states.get(block, ("never verified", ""))[0] for block in blocks}, rtl_sha256, (
+        tool_match.group(1) if tool_match else SYNTH_TOOLS[0])
 
 
 def write_synth_files(project_dir: Path, files: dict[str, str]) -> list[Path]:
@@ -1140,6 +1239,20 @@ def main(argv=None) -> int:
                                   help="synthesize the block inside a wrapper that registers its inputs and outputs (default: on)")
     synth_add_parser.add_argument("--force", action="store_true", help="overwrite the files of this block if they exist")
     synth_add_parser.add_argument("--yes", action="store_true", help="create files without a confirmation prompt")
+    synth_run_parser = synth_subparsers.add_parser(
+        "run", help="synthesize checked Verilator blocks with Odatix (refuses RTL changed since the check)")
+    synth_run_parser.add_argument("project_dir", type=Path, help="existing Hulotte project directory")
+    synth_run_parser.add_argument("--name", action="append", help="block to synthesize (repeatable; default: every block of synth/)")
+    frequency_group = synth_run_parser.add_mutually_exclusive_group()
+    frequency_group.add_argument("--freq", action="append", type=float, metavar="MHZ",
+                                 help="fixed-frequency synthesis at this frequency (repeatable; default: the list of _settings.yml)")
+    frequency_group.add_argument("--fmax", action="store_true", help="search the maximum frequency (odatix fmax)")
+    synth_run_parser.add_argument("--synth-only", action="store_true", help="stop after the synthesis, without place and route")
+    synth_run_parser.add_argument("--target", action="append", help="target part (repeatable; default: the targets of the target file)")
+    synth_run_parser.add_argument("-j", "--jobs", type=int, help="parallel jobs")
+    synth_run_parser.add_argument("--overwrite", action="store_true", help="run again the jobs that already have results")
+    synth_run_parser.add_argument("--force", action="store_true", help="synthesize even if the RTL changed since the check")
+    synth_run_parser.add_argument("--yes", action="store_true", help="do not let Odatix ask before running the jobs")
     synth_status_parser = synth_subparsers.add_parser(
         "status", help="compare the RTL of each Verilator block with the check recorded by mark_verified()")
     synth_status_parser.add_argument("project_dir", type=Path, help="existing Hulotte project directory")
@@ -1202,6 +1315,49 @@ def main(argv=None) -> int:
         if written:
             print("Configure again from an empty build directory so that CMake takes the new options into account.")
         return 1 if skipped else 0
+
+    if args.command == "synth" and args.synth_command == "run":
+        try:
+            if any(frequency <= 0 for frequency in args.freq or []):
+                raise ValueError("--freq must be positive")
+            if args.jobs is not None and args.jobs < 1:
+                raise ValueError("--jobs must be at least 1")
+            project_dir = validate_project_directory(args.project_dir)
+            blocks, states, rtl_sha256, tool = plan_synth_run(project_dir, args.name, args.force)
+            odatix = find_odatix()
+            version = odatix_version(odatix)
+            if version < MIN_ODATIX_VERSION:
+                raise ValueError(f"Odatix {'.'.join(map(str, version))} is too old: "
+                                 f"{'.'.join(map(str, MIN_ODATIX_VERSION))} or later is required")
+            command = synth_run_command(odatix, tool, blocks, args.freq, args.fmax, args.synth_only,
+                                        args.target, args.jobs, args.overwrite, args.yes)
+        except (OSError, ValueError) as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 1
+        for block in blocks:
+            if states[block] != "verified":
+                print(f"WARNING: {block} is {states[block]}: synthesized with --force, the report will mark it unverified")
+        print("Running in synth/:")
+        print("    " + shlex.join(command))
+        print("Ctrl-C stops waiting for the jobs, not the jobs themselves: see `odatix ps` and `odatix stop` in synth/.")
+        sys.stdout.flush()
+        record = {"date": datetime.datetime.now().isoformat(timespec="seconds"),
+                  "command": shlex.join(command[1:]), "blocks": blocks, "rtl_sha256": rtl_sha256,
+                  "states": states, "forced": any(state != "verified" for state in states.values())}
+        try:
+            returncode = subprocess.run(command, cwd=project_dir / "synth").returncode
+        except KeyboardInterrupt:
+            append_synth_run_record(project_dir, {**record, "exit_code": None, "interrupted": True})
+            print("\nStopped waiting. The Odatix jobs may still be running: `odatix ps` and `odatix stop` in synth/.",
+                  file=sys.stderr)
+            return 130
+        except OSError as error:
+            print(f"ERROR: cannot run Odatix: {error}", file=sys.stderr)
+            return 1
+        append_synth_run_record(project_dir, {**record, "exit_code": returncode, "interrupted": False})
+        if returncode == 0:
+            print("Results: synth/results/results_vivado.yml")
+        return returncode
 
     if args.command == "synth" and args.synth_command == "status":
         try:

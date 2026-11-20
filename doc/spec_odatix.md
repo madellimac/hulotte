@@ -2,7 +2,8 @@
 
 État : **validée dans ses grandes lignes par Camille** (2026-11-19), puis mise à jour après un premier essai réel
 d'Odatix 4.0.0 avec Vivado 2023.1 sur d7010‑cl (2026-11-19, voir « Essai réel »). **Phase 1 implémentée**
-(`synth add`, 2026-11-19) et **phase 1 bis implémentée** (`mark_verified`, `synth status`, 2026-11-20) ; phases 1 ter et 2 à faire.
+(`synth add`, 2026-11-19) **phase 1 bis implémentée** (`mark_verified`, `synth status`, 2026-11-20) et **phase 1 ter implémentée** (`synth run`,
+2026-11-20) ; phase 2 à faire.
 
 ## Décisions
 
@@ -197,26 +198,33 @@ Le témoin est déclaratif : il prouve que ce RTL, avec ces paramètres, a pass�
 ## Phase 1 ter : lancer Odatix (`synth run`, D1)
 
 ```sh
-hulotte synth run <projet> --name Hamming_decoder_hw \
-        [--fmax | --freq 100 [--freq 200 ...]] [--synth-only] [--target ...] [-j N] [--force]
+hulotte synth run <projet> [--name <Bloc> ...] [--freq 100 [--freq 200 ...] | --fmax]
+                  [--synth-only] [--target <cible> ...] [-j N] [--overwrite] [--force] [--yes]
 ```
 
-- Contrôle du témoin (ci‑dessus), puis contrôle d'Odatix (`odatix` dans le PATH, version minimale).
-- Lance, dans `synth/`, la commande Odatix correspondante (options confirmées sur Odatix 4.0.0) :
+Validé par Camille le 2026-11-20 :
+
+- **Blocs** : `--name`, répétable ; par défaut tous les blocs de `synth/odatix_userconfig/architectures/`.
+- **Fréquences** : `--freq` (répétable, `--at` d'Odatix) ou `--fmax` (`odatix fmax`), qui s'excluent ; sans les
+  deux, les fréquences de `_settings.yml` (`fixed_freq_synthesis`).
+- **Contrôle du témoin** par la même fonction que `synth status` : refus d'un bloc `MODIFIED` ou `never verified`,
+  avec la raison, sauf `--force` (avertissement, et run noté « forcé »).
+- **Contrôle d'Odatix** : `HULOTTE_ODATIX`, puis le `PATH`, puis l'exécutable voisin du Python qui lance hulotte
+  (venv) ; version 4.0.0 au moins (D8). Vivado est contrôlé par Odatix.
+- **Commande** affichée, puis lancée dans `synth/` en gardant le terminal (moniteur d'Odatix). La confirmation
+  est celle d'Odatix (`-y` seulement avec `--yes`) ; `-E` et `-Q` toujours ; `-t` = `default_tool` de
+  `synth/odatix.yml`. Exemple :
   ```sh
-  odatix fmax  -c odatix.yml -i fmax_settings.yml  -a Hamming_decoder_hw/verified -t vivado --target xc7a100t-csg324-1 -y -E -Q -j N
-  odatix synth -c odatix.yml -i synth_settings.yml -a Hamming_decoder_hw/verified -t vivado --target xc7a100t-csg324-1 -y -E -Q -j N --at 100
+  odatix synth -c odatix.yml -t vivado -a Hamming_decoder_hw/verified --at 100 -E -Q
   ```
-  La commande exacte est affichée avant le lancement, pour pouvoir la relancer à la main.
-- `-y` évite la question de confirmation, `-E` fait attendre Odatix jusqu'à la fin des jobs puis rendre la main
-  avec un code de sortie. Sans terminal, Odatix signale qu'il ne peut pas afficher son moniteur et attend (essai
-  du 2026-11-19, code de sortie 0).
-- Odatix confie les jobs à une **session** (un démon) : Ctrl‑C arrête l'attente, **pas les jobs**, qui continuent.
-  hulotte le dit avant le lancement et renvoie à `odatix ps` et `odatix stop` sans les refaire.
-- Par défaut, le flow `standard` de Vivado enchaîne `elaboration`, `synthesis` et `pnr` (placement et routage).
-  L'option `--synth-only` de hulotte passe `--until synthesis` à Odatix (D6).
-- Ordre de grandeur : environ 4 minutes pour un compteur 8 bits à une fréquence, dont l'essentiel est le
-  démarrage de Vivado. Une recherche de Fmax en lance plusieurs.
+- **Code de sortie** : celui d'Odatix ; 130 sur Ctrl‑C, avec le rappel que les jobs continuent (sessions
+  d'Odatix : `odatix ps`, `odatix stop`).
+- **Journal des lancements** `synth/results/hulotte_runs.yml` (ignoré par git) : date, commande, blocs, empreinte
+  du RTL, état de chaque bloc, forcé ou non, code de sortie. La phase 2 s'en sert pour marquer « non vérifié »
+  un résultat obtenu avec `--force` ou avec un RTL différent de celui du témoin.
+- Le flow `standard` de Vivado enchaîne `elaboration`, `synthesis` et `pnr` ; `--synth-only` passe
+  `--until synthesis` (D6). Environ 4 minutes par job pour les petits blocs essayés.
+- Tests avec un faux `odatix` (`HULOTTE_ODATIX`) qui enregistre ses arguments : aucune synthèse.
 
 ## Phase 2 : rapport cycles et Fmax (prioritaire, D5)
 
