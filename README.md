@@ -18,7 +18,7 @@ Version **0.1.0** is an initial experimental source release. See [CHANGELOG.md](
 - CMake automatically discovers added module sources under `src/custom/` on the next build.
 - `hulotte update <project>` brings an existing project to the current templates: it rewrites the files Hulotte owns (`CMakeLists.txt`, Verilator and cfunction adapters) and never touches the user's files.
 - CMake enables Verilator only when a block exists under `src/hw/`.
-- `hulotte synth add <project> --name <Block>` writes the Odatix workspace of a Verilator block under `synth/`, to synthesize it in the configuration checked by the simulation `hulotte synth status` tells whether the RTL is still the one the simulation checked, and `hulotte synth run` runs Odatix on checked blocks (`synth report` is not available yet).
+- `hulotte synth add <project> --name <Block>` writes the Odatix workspace of a Verilator block under `synth/`, to synthesize it in the configuration checked by the simulation; `hulotte synth status` tells whether the RTL is still the one the simulation checked, `hulotte synth run` runs Odatix on checked blocks, and `hulotte synth report` combines the cycles measured in simulation with the frequency and area found by Odatix.
 
 - `hulotte module list` shows the catalog of existing StreamPU and AFF3CT modules; `hulotte module add <project> --type streampu|aff3ct --name <id>` prints how to use one (include, instantiation, tasks and sockets) without writing files.
 
@@ -275,10 +275,31 @@ python3 hulotte.py synth run my_pipeline --name Decoder_hw --fmax
 ```
 
 - `synth run` refuses a block whose RTL is not the one the simulation checked (see `synth status`); `--force` synthesizes it anyway and the run is recorded as forced.
-- It prints the Odatix command, then runs it in `synth/`: the Odatix monitor and its confirmation prompt (skipped with `--yes`) are those of Odatix. The exit code is the one of Odatix. Other options: `--target` (repeatable), `-j`, `--overwrite` to run again jobs that already have results.
+- It prints the Odatix command, then runs it in `synth/`: the Odatix monitor and its confirmation prompt (skipped with `--yes`) are those of Odatix. The exit code is the one of Odatix. Other options: `--target` (repeatable), `-j`.
+- The jobs run again even when they already have results (Odatix `-o`): Odatix skips a finished job without looking at the RTL, so a block changed and checked again would keep the results of its former RTL. `--reuse` lets Odatix skip them anyway.
+- `--dry-run` checks the blocks and prints the Odatix command without running it, for instance on a machine without the synthesis tools.
 - Odatix runs its jobs in a session: Ctrl-C stops waiting, not the jobs. Use `odatix ps` and `odatix stop` from `synth/`.
-- Odatix is looked up in `HULOTTE_ODATIX`, then the `PATH`, then next to the Python running Hulotte; version 4.0.0 or later is required.
+- Odatix is looked up in `HULOTTE_ODATIX`, then the `PATH`, then next to the Python running Hulotte; version 4.0.0 or later is required. `hulotte doctor` shows it.
 - Each run is appended to `synth/results/hulotte_runs.yml` (RTL hash, check state, command, exit code), for the report.
+
+### Report cycles, frequency and area
+
+```sh
+# Combine the cycles of the simulation check with the Odatix results; writes synth/report.yml.
+python3 hulotte.py synth report my_pipeline
+```
+
+```
+Block       Check     Target             Result  Fmax (MHz)      LUT  Reg  Condition       Latency           Interval  Throughput
+Decoder_hw  verified  xc7a100t-csg324-1  yes     102.3 est.@100  84   118  Eb/N0 = 0.0 dB  17 cy = 166.1 ns  18 cy     5.685 Mframe/s
+```
+
+- One line per block, target and cycle point recorded by `record_cycle_point()` (the mean cycles, with the range when they vary).
+- **Fmax**: measured by `synth run --fmax` when available; otherwise estimated from a fixed-frequency synthesis as 1000 / (1000/f − worst slack), shown as `est.@f`. With several frequencies, the estimate comes from the highest one that meets timing, else from the lowest one.
+- Area (LUT, registers, and BRAM and DSP in `report.yml`) and slack come from the last step each Odatix job reached (place and route unless `--synth-only`).
+- Latency in ns = cycles / Fmax; throughput = Fmax / interval, in frames per second. Multiply it by the information bits of a frame for the information throughput.
+- **Result** tells where the numbers come from, from the last `synth run` started before them: `yes` (the RTL the simulation checked), `STALE` (another RTL: run `synth run` again), `forced` (`--force`), `unchecked` (no check recorded) or `unknown` (Odatix run by hand). Results from the checked RTL are preferred.
+- `synth/report.yml` holds the same data and more (check, RTL hash, every metric). Commit it with the project.
 
 ## Test the generator
 

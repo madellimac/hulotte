@@ -11,7 +11,7 @@ The active workflow requires StreamPU, or AFF3CT when you want to use AFF3CT mod
 ## Requirements
 
 - Python 3.9 or later, with pip and virtual environment support.
-- Jinja2 3.1 or later, as specified in `requirements.txt`.
+- Jinja2 3.1 or later and PyYAML 5.4 or later (read by `hulotte synth report`), as specified in `requirements.txt`.
 - CMake 3.20 or later.
 - A C++17 compiler, such as GCC or Clang.
 - Git, required by `hulotte deps install` to retrieve StreamPU or AFF3CT.
@@ -49,7 +49,7 @@ python -m pip install -r requirements.txt
 
 Activate this environment in each shell where you run Hulotte. If `venv` or pip is unavailable, install your operating system's Python virtual environment support first. Keep `hulotte.py` and its `templates/` directory together when moving the checkout.
 
-Jinja2 is required only by the generator. Generated C++ projects build and run without Python or Jinja2.
+Jinja2 and PyYAML are required only by the generator. Generated C++ projects build and run without Python, Jinja2 or PyYAML.
 
 ## Install StreamPU
 

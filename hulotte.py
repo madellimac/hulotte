@@ -738,14 +738,35 @@ def odatix_version(odatix: str) -> tuple:
     return tuple(int(value) for value in match.groups())
 
 
+def odatix_doctor_line() -> str:
+    """Odatix as seen by `hulotte doctor`: optional, only needed by `hulotte synth run`."""
+    minimum = ".".join(map(str, MIN_ODATIX_VERSION))
+    try:
+        odatix = find_odatix()
+    except ValueError:
+        return f"odatix: not found (optional: `hulotte synth run` needs Odatix {minimum} or later)"
+    try:
+        version = odatix_version(odatix)
+    except ValueError as error:
+        return f"odatix: {odatix}, {error}"
+    text = ".".join(map(str, version))
+    if version < MIN_ODATIX_VERSION:
+        return f"odatix: available ({odatix}, version {text}), too old: {minimum} or later is required by `hulotte synth run`"
+    return f"odatix: available ({odatix}, version {text})"
+
+
 def format_frequency(frequency: float) -> str:
     return f"{frequency:g}"
 
 
 def synth_run_command(odatix: str, tool: str, blocks: list, frequencies: Optional[list] = None, fmax: bool = False,
                       synth_only: bool = False, targets: Optional[list] = None, jobs: Optional[int] = None,
-                      overwrite: bool = False, yes: bool = False) -> list:
-    """The Odatix command run in synth/ by `hulotte synth run`."""
+                      overwrite: bool = True, yes: bool = False) -> list:
+    """The Odatix command run in synth/ by `hulotte synth run`.
+
+    overwrite (-o) is on by default: Odatix skips a job that already finished ("cached") without
+    looking at the RTL, so a block changed and checked again would keep the results of its former RTL.
+    """
     command = [odatix, "fmax" if fmax else "synth", "-c", "odatix.yml", "-t", tool,
                "-a", *[f"{block}/verified" for block in blocks]]
     for target in targets or []:
@@ -798,6 +819,279 @@ def plan_synth_run(project_dir: Path, names: Optional[list] = None, force: bool 
     tool_match = re.search(r"^default_tool:\s*([A-Za-z0-9_]+)", (project_dir / "synth/odatix.yml").read_text(encoding="utf-8"), re.M)
     return blocks, {block: states.get(block, ("never verified", ""))[0] for block in blocks}, rtl_sha256, (
         tool_match.group(1) if tool_match else SYNTH_TOOLS[0])
+
+
+SYNTH_RESULT_TYPES = ("fmax_synthesis", "custom_freq_synthesis")
+SYNTH_STEP_ORDER = ("elaboration", "synthesis", "pnr")  # steps of the standard Vivado flow of Odatix
+SYNTH_AREA_METRICS = ("LUT_count", "Reg_count", "BRAM_count", "DSP_count")
+SYNTH_RESULT_STATES = {
+    "yes": "synthesized from the RTL that the simulation checked",
+    "STALE": "synthesized from another RTL than the one checked now: run `hulotte synth run` again",
+    "forced": "synthesized with --force, from RTL that the simulation had not checked",
+    "unchecked": "no simulation check recorded for this block (synth/verified/)",
+    "unknown": "no `hulotte synth run` before this result (Odatix run by hand?)",
+}
+
+
+def read_synth_runs(project_dir: Path) -> list:
+    """The runs recorded by `hulotte synth run` in synth/results/hulotte_runs.yml, oldest first."""
+    path = project_dir / "synth/results/hulotte_runs.yml"
+    runs = []
+    if path.is_file():
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.startswith("  - "):
+                try:
+                    runs.append(json.loads(line[4:]))
+                except ValueError as error:
+                    raise ValueError(f"{path.name}, line {number}: unexpected content") from error
+    return runs
+
+
+def parse_synth_date(text) -> Optional[datetime.datetime]:
+    """A date of hulotte_runs.yml (ISO) or an Odatix timestamp (2026-11-20_10-42-00)."""
+    for parse in (datetime.datetime.fromisoformat,
+                  lambda value: datetime.datetime.strptime(value, "%Y-%m-%d_%H-%M-%S")):
+        try:
+            return parse(str(text))
+        except ValueError:
+            continue
+    return None
+
+
+def metric_number(value) -> Optional[float]:
+    """A metric of an Odatix record as a number, or None (missing, "inf", text)."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number and abs(number) != float("inf") else None
+
+
+def read_odatix_results(project_dir: Path, tool: str) -> list:
+    """The records of synth/results/results_<tool>.yml (Odatix 4, schema 2), or [] without results."""
+    path = project_dir / f"synth/results/results_{tool}.yml"
+    if not path.is_file():
+        return []
+    try:
+        import yaml
+    except ImportError as error:
+        raise ValueError("Reading the Odatix results needs PyYAML: pip install -r requirements.txt") from error
+    try:
+        payload = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as error:
+        raise ValueError(f"Cannot read synth/results/{path.name}: {error}") from error
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        raise ValueError(f"synth/results/{path.name} is not an Odatix 4 results file (schema 2): rerun `hulotte synth run`")
+    return [record for record in payload["results"]
+            if isinstance(record, dict) and isinstance(record.get("meta"), dict) and isinstance(record.get("metrics"), dict)]
+
+
+def last_step_records(records: list) -> list:
+    """One record per Odatix job: the last step it reached (Odatix writes one record per step)."""
+    jobs = {}
+    for record in records:
+        meta = record["meta"]
+        identity = tuple(sorted((str(key), str(value)) for key, value in meta.items()
+                                if key not in ("timestamp", "step") and not str(key).startswith("_")))
+        step = str(meta.get("step", ""))
+        rank = (bool(meta.get("_last_step")),
+                SYNTH_STEP_ORDER.index(step) if step in SYNTH_STEP_ORDER else -1,
+                metric_number(meta.get("_step_index")) or 0)
+        if identity not in jobs or rank >= jobs[identity][0]:
+            jobs[identity] = (rank, record)
+    return [record for _, record in jobs.values()]
+
+
+def synth_result_state(block: str, timestamp, runs: list, checked_sha256: Optional[str]) -> str:
+    """Provenance of an Odatix result: the last `synth run` of this block started before it."""
+    date = parse_synth_date(timestamp) if timestamp is not None else None
+    if checked_sha256 is None:
+        return "unchecked"
+    candidates = [run for run in runs if block in run.get("blocks", [])
+                  and date is not None and (parse_synth_date(run.get("date")) or datetime.datetime.max) <= date]
+    if not candidates:
+        return "unknown"
+    run = max(candidates, key=lambda item: parse_synth_date(item.get("date")))
+    if run.get("forced") or run.get("states", {}).get(block) != "verified":
+        return "forced"
+    return "yes" if run.get("rtl_sha256") == checked_sha256 else "STALE"
+
+
+def estimated_fmax(frequency: float, worst_slack: float) -> Optional[float]:
+    """Fmax estimated from a fixed-frequency synthesis (D7): 1000 / (1000 / f - worst slack), in MHz."""
+    period = 1000.0 / frequency - worst_slack
+    return 1000.0 / period if period > 0 else None
+
+
+def choose_synth_result(records: list) -> Optional[dict]:
+    """The result a block reports on a target.
+
+    A measured Fmax (odatix fmax) first, the latest one. Otherwise an estimate from a fixed-frequency
+    synthesis (D14): the highest frequency that meets timing (worst slack >= 0), else the lowest frequency.
+    Results from the checked RTL are preferred to the others.
+    """
+    if not records:
+        return None
+    preferred = [record for record in records if record["state"] == "yes"] or records
+    measured = [record for record in preferred if record["meta"].get("type") == "fmax_synthesis"
+                and metric_number(record["metrics"].get("Fmax")) is not None]
+    if measured:
+        record = max(measured, key=lambda item: parse_synth_date(item["meta"].get("timestamp")) or datetime.datetime.min)
+        return {"record": record, "kind": "measured", "fmax": metric_number(record["metrics"]["Fmax"]), "frequency": None}
+    fixed = [record for record in preferred if record["meta"].get("type") == "custom_freq_synthesis"
+             and metric_number(record["meta"].get("frequency")) is not None]
+    if not fixed:
+        record = preferred[-1]
+        return {"record": record, "kind": None, "fmax": None, "frequency": None}
+    with_slack = [record for record in fixed if metric_number(record["metrics"].get("Worst_Slack")) is not None]
+    meeting = [record for record in with_slack if metric_number(record["metrics"]["Worst_Slack"]) >= 0]
+    frequency_of = lambda item: metric_number(item["meta"]["frequency"])
+    if meeting:
+        record = max(meeting, key=frequency_of)
+    elif with_slack:
+        record = min(with_slack, key=frequency_of)
+    else:
+        record = max(fixed, key=frequency_of)
+        return {"record": record, "kind": None, "fmax": None, "frequency": frequency_of(record)}
+    frequency = frequency_of(record)
+    return {"record": record, "kind": "estimated", "frequency": frequency,
+            "fmax": estimated_fmax(frequency, metric_number(record["metrics"]["Worst_Slack"]))}
+
+
+def cycle_performance(point: dict, fmax: Optional[float]) -> dict:
+    """A cycle point of the check, with its latency in ns and its throughput at fmax (frames per second)."""
+    keys = ("condition", "frames", "latency_min", "latency_mean", "latency_max",
+            "interval_min", "interval_mean", "interval_max")
+    performance = {key: point.get(key) for key in keys}
+    latency = metric_number(point.get("latency_mean"))
+    interval = metric_number(point.get("interval_mean"))
+    performance["latency_ns"] = round(latency * 1000.0 / fmax, 3) if fmax and latency is not None else None
+    performance["throughput_mframes_per_s"] = round(fmax / interval, 6) if fmax and interval else None
+    return performance
+
+
+def synth_report(project_dir: Path) -> dict:
+    """Combine the cycles recorded by the simulation check with the Odatix results, per block and target."""
+    project_dir = validate_project_directory(project_dir)
+    states, rtl_sha256 = synth_block_states(project_dir)
+    odatix_yml = project_dir / "synth/odatix.yml"
+    tool_match = re.search(r"^default_tool:\s*([A-Za-z0-9_]+)", odatix_yml.read_text(encoding="utf-8"), re.M) \
+        if odatix_yml.is_file() else None
+    tool = tool_match.group(1) if tool_match else SYNTH_TOOLS[0]
+    runs = read_synth_runs(project_dir)
+    records = [record for record in last_step_records(read_odatix_results(project_dir, tool))
+               if record["meta"].get("type") in SYNTH_RESULT_TYPES and str(record["meta"].get("configuration")) == "verified"]
+    verified_dir = project_dir / "synth/verified"
+    checks = {path.stem: read_verified_record(path) for path in sorted(verified_dir.glob("*.yml"))} if verified_dir.is_dir() else {}
+    blocks = sorted(set(checks) | {str(record["meta"].get("architecture")) for record in records})
+    if not blocks:
+        raise ValueError("Nothing to report: no simulation check in synth/verified/ and no Odatix result in synth/results/")
+
+    report_blocks = []
+    for block in blocks:
+        check = checks.get(block)
+        checked_sha256 = check["rtl_sha256"] if check else None
+        block_records = []
+        for record in records:
+            if str(record["meta"].get("architecture")) == block:
+                block_records.append({**record, "state": synth_result_state(
+                    block, record["meta"].get("timestamp"), runs, checked_sha256)})
+        targets = sorted({str(record["meta"].get("target")) for record in block_records})
+        synthesis = []
+        for target in targets:
+            chosen = choose_synth_result([record for record in block_records if str(record["meta"].get("target")) == target])
+            meta, metrics = chosen["record"]["meta"], chosen["record"]["metrics"]
+            synthesis.append({
+                "target": target,
+                "result": chosen["record"]["state"],
+                "fmax_mhz": round(chosen["fmax"], 3) if chosen["fmax"] is not None else None,
+                "fmax_kind": chosen["kind"],
+                "from_frequency_mhz": chosen["frequency"],
+                "worst_slack_ns": metric_number(metrics.get("Worst_Slack")),
+                "step": meta.get("step"),
+                "tool": meta.get("tool", tool),
+                "timestamp": meta.get("timestamp"),
+                "area": {name: metric_number(metrics.get(name)) for name in SYNTH_AREA_METRICS},
+                "points": [cycle_performance(point, chosen["fmax"]) for point in (check["cycles"] if check else [])],
+            })
+        report_blocks.append({
+            "block": block,
+            "check": states.get(block, ("never verified", ""))[0] if block in states else "no RTL in src/hw",
+            "test": check.get("test") if check else None,
+            "checked": check.get("date") if check else None,
+            "checked_rtl_sha256": checked_sha256,
+            "parameters": check.get("parameters") if check else None,
+            "cycles": [{key: value for key, value in cycle_performance(point, None).items()
+                        if key not in ("latency_ns", "throughput_mframes_per_s")} for point in check["cycles"]] if check else [],
+            "synthesis": synthesis,
+        })
+    return {"generated": datetime.datetime.now().isoformat(timespec="seconds"), "rtl_sha256": rtl_sha256,
+            "blocks": report_blocks}
+
+
+def format_cycles(point: dict, name: str) -> str:
+    low, mean, high = (point.get(f"{name}_{key}") for key in ("min", "mean", "max"))
+    if mean is None:
+        return "-"
+    text = f"{mean:g}" if low == high else f"{mean:g} ({low}-{high})"
+    return text + " cy"
+
+
+def format_synth_report(report: dict) -> str:
+    """The report as a text table: one line per block, target and cycle point."""
+    header = ("Block", "Check", "Target", "Result", "Fmax (MHz)", "LUT", "Reg", "Condition",
+              "Latency", "Interval", "Throughput")
+    rows, notes = [], set()
+    for block in report["blocks"]:
+        if block["check"] != "verified":
+            notes.add(f"{block['block']}: the simulation check is {block['check']}: the cycles may not be those of the RTL.")
+        synthesis = block["synthesis"] or [None]
+        for result in synthesis:
+            if result is None:
+                points = block["cycles"] or [{}]
+                for point in points:
+                    rows.append((block["block"], block["check"], "-", "not synthesized", "-", "-", "-",
+                                 point.get("condition") or "-", format_cycles(point, "latency"),
+                                 format_cycles(point, "interval"), "-"))
+                continue
+            if result["fmax_mhz"] is None:
+                fmax = "-"
+            elif result["fmax_kind"] == "estimated":
+                fmax = f"{result['fmax_mhz']:.1f} est.@{result['from_frequency_mhz']:g}"
+                notes.add("est.@f: Fmax estimated from the worst slack of the synthesis at f MHz, "
+                          "1000 / (1000/f - slack); `hulotte synth run --fmax` measures it.")
+            else:
+                fmax = f"{result['fmax_mhz']:g}"
+            area = [f"{result['area'][name]:g}" if result["area"][name] is not None else "-" for name in ("LUT_count", "Reg_count")]
+            if result["result"] != "yes":
+                notes.add(f"{result['result']}: {SYNTH_RESULT_STATES[result['result']]}.")
+            for point in result["points"] or [{}]:
+                latency = format_cycles(point, "latency")
+                if point.get("latency_ns") is not None:
+                    latency += f" = {point['latency_ns']:.4g} ns"
+                throughput = (f"{point['throughput_mframes_per_s']:.4g} Mframe/s"
+                              if point.get("throughput_mframes_per_s") is not None else "-")
+                rows.append((block["block"], block["check"], result["target"], result["result"], fmax, *area,
+                             point.get("condition") or "-", latency, format_cycles(point, "interval"), throughput))
+    widths = [max(len(str(row[column])) for row in [header, *rows]) for column in range(len(header))]
+    lines = ["  ".join(str(value).ljust(width) for value, width in zip(row, widths)).rstrip() for row in [header, *rows]]
+    lines.append("")
+    lines.append("Throughput = Fmax / interval, in frames per second; multiply by the information bits of a frame "
+                 "for the information throughput.")
+    lines += sorted(notes)
+    return "\n".join(lines) + "\n"
+
+
+def write_synth_report(project_dir: Path, report: dict) -> Path:
+    """Write synth/report.yml, meant to be committed with the project."""
+    import yaml
+    project_dir = validate_project_directory(project_dir)
+    path = project_dir / "synth/report.yml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = ("# Written by `hulotte synth report`: cycles of the simulation check (synth/verified/) combined with\n"
+              "# the Odatix results (synth/results/). Commit it with the project.\n")
+    path.write_text(header + yaml.safe_dump(report, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return path
 
 
 def write_synth_files(project_dir: Path, files: dict[str, str]) -> list[Path]:
@@ -1194,6 +1488,7 @@ def run_doctor(repository_root: Path) -> int:
     compiler = available_compiler()
     print(f"C++ compiler: {compiler or 'missing'}")
     dependencies_ready = print_dependency_status(repository_root)
+    print(odatix_doctor_line())
     if missing_tools:
         print("Install the missing build tools, then rerun hulotte doctor.")
     elif not dependencies_ready:
@@ -1250,9 +1545,15 @@ def main(argv=None) -> int:
     synth_run_parser.add_argument("--synth-only", action="store_true", help="stop after the synthesis, without place and route")
     synth_run_parser.add_argument("--target", action="append", help="target part (repeatable; default: the targets of the target file)")
     synth_run_parser.add_argument("-j", "--jobs", type=int, help="parallel jobs")
-    synth_run_parser.add_argument("--overwrite", action="store_true", help="run again the jobs that already have results")
+    synth_run_parser.add_argument("--reuse", action="store_true",
+                                  help="let Odatix skip the jobs that already finished, instead of running them again "
+                                       "(their results may come from a former RTL)")
     synth_run_parser.add_argument("--force", action="store_true", help="synthesize even if the RTL changed since the check")
     synth_run_parser.add_argument("--yes", action="store_true", help="do not let Odatix ask before running the jobs")
+    synth_run_parser.add_argument("--dry-run", action="store_true", help="check the blocks and print the Odatix command without running it")
+    synth_report_parser = synth_subparsers.add_parser(
+        "report", help="combine the cycles of the simulation check with the Odatix results (writes synth/report.yml)")
+    synth_report_parser.add_argument("project_dir", type=Path, help="existing Hulotte project directory")
     synth_status_parser = synth_subparsers.add_parser(
         "status", help="compare the RTL of each Verilator block with the check recorded by mark_verified()")
     synth_status_parser.add_argument("project_dir", type=Path, help="existing Hulotte project directory")
@@ -1324,21 +1625,34 @@ def main(argv=None) -> int:
                 raise ValueError("--jobs must be at least 1")
             project_dir = validate_project_directory(args.project_dir)
             blocks, states, rtl_sha256, tool = plan_synth_run(project_dir, args.name, args.force)
-            odatix = find_odatix()
-            version = odatix_version(odatix)
-            if version < MIN_ODATIX_VERSION:
-                raise ValueError(f"Odatix {'.'.join(map(str, version))} is too old: "
-                                 f"{'.'.join(map(str, MIN_ODATIX_VERSION))} or later is required")
+            if args.dry_run:
+                # Odatix is not needed to show the command (on a machine without the synthesis tools).
+                try:
+                    odatix = find_odatix()
+                except ValueError:
+                    odatix = "odatix"
+            else:
+                odatix = find_odatix()
+                version = odatix_version(odatix)
+                if version < MIN_ODATIX_VERSION:
+                    raise ValueError(f"Odatix {'.'.join(map(str, version))} is too old: "
+                                     f"{'.'.join(map(str, MIN_ODATIX_VERSION))} or later is required")
             command = synth_run_command(odatix, tool, blocks, args.freq, args.fmax, args.synth_only,
-                                        args.target, args.jobs, args.overwrite, args.yes)
+                                        args.target, args.jobs, not args.reuse, args.yes)
         except (OSError, ValueError) as error:
             print(f"ERROR: {error}", file=sys.stderr)
             return 1
         for block in blocks:
             if states[block] != "verified":
                 print(f"WARNING: {block} is {states[block]}: synthesized with --force, the report will mark it unverified")
+        if args.dry_run:
+            print("Would run in synth/ (dry run, nothing was started):")
+            print("    " + shlex.join(command))
+            return 0
         print("Running in synth/:")
         print("    " + shlex.join(command))
+        if args.reuse:
+            print("--reuse: Odatix skips the jobs that already finished; their results may come from a former RTL.")
         print("Ctrl-C stops waiting for the jobs, not the jobs themselves: see `odatix ps` and `odatix stop` in synth/.")
         sys.stdout.flush()
         record = {"date": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -1356,8 +1670,20 @@ def main(argv=None) -> int:
             return 1
         append_synth_run_record(project_dir, {**record, "exit_code": returncode, "interrupted": False})
         if returncode == 0:
-            print("Results: synth/results/results_vivado.yml")
+            print(f"Results: synth/results/results_{tool}.yml. Combine them with the cycles: hulotte synth report {args.project_dir}")
         return returncode
+
+    if args.command == "synth" and args.synth_command == "report":
+        try:
+            report = synth_report(args.project_dir)
+            text = format_synth_report(report)
+            path = write_synth_report(args.project_dir, report)
+        except (OSError, ValueError) as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 1
+        print(text, end="")
+        print(f"Written: {path}")
+        return 0
 
     if args.command == "synth" and args.synth_command == "status":
         try:

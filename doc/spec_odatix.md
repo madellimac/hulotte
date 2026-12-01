@@ -3,7 +3,7 @@
 État : **validée dans ses grandes lignes par Camille** (2026-11-19), puis mise à jour après un premier essai réel
 d'Odatix 4.0.0 avec Vivado 2023.1 sur d7010‑cl (2026-11-19, voir « Essai réel »). **Phase 1 implémentée**
 (`synth add`, 2026-11-19) **phase 1 bis implémentée** (`mark_verified`, `synth status`, 2026-11-20) et **phase 1 ter implémentée** (`synth run`,
-2026-11-20) ; phase 2 à faire.
+2026-11-20) et **phase 2 implémentée** (`synth report`, et `-o` par défaut pour `synth run`, 2026-12-01).
 
 ## Décisions
 
@@ -18,6 +18,21 @@ d'Odatix 4.0.0 avec Vivado 2023.1 sur d7010‑cl (2026-11-19, voir « Essai rée
 - [x] D9. Les cycles sont enregistrés **par point de fonctionnement** (un Eb/N0, par exemple) : avec un critère d'arrêt, le nombre de cycles dépend du SNR. Le rapport affiche tous les points (Camille, 2026-11-20).
 - [x] D10. L'empreinte couvre **tous les `.sv` de `src/hw/`**, sous‑dossiers compris, sauf `src/hw/synth/` : modifier un fichier invalide la vérification de tous les blocs (Camille, 2026-11-20).
 - [x] D11. La commande `hulotte update` régénère les fichiers générés d'un projet existant : `CMakeLists.txt`, adaptateurs Verilator et cfunction, avec un registre `.hulotte/generated.json` ; un fichier modifié à la main n'est réécrit qu'avec `--force` (copie `.orig`) (Camille, 2026-11-20 ; fait).
+- [x] D12. `synth run` passe `-o` à Odatix par défaut : Odatix saute un job terminé (« cached ») sans regarder le
+  RTL (vérifié dans `lib/architecture_handler.py` d'Odatix 4.0.0, pour `fmax` comme pour les fréquences fixes), et
+  un bloc modifié puis revérifié garderait les résultats de l'ancien RTL. `--reuse` laisse Odatix sauter ces jobs.
+  Camille avait validé « `-o` quand le RTL a changé depuis le dernier lancement » ; cette règle rate le cas d'un
+  job ancien à une autre fréquence (RTL A à 100 MHz, RTL B à 150 MHz, puis RTL B à 100 MHz : le job A est
+  repris), d'où `-o` toujours (2026-12-01).
+- [x] D13. Provenance : `synth/results/hulotte_runs.yml` (fait dans `synth run`) ; le rapport rattache chaque
+  résultat au dernier lancement du bloc commencé avant son horodatage Odatix (`yes`, `STALE`, `forced`,
+  `unchecked`, `unknown`) et préfère les résultats `yes` (Camille, 2026-12-01).
+- [x] D14. Sans `fmax`, la Fmax estimée vient de la plus haute fréquence fixe qui tient la contrainte (marge ≥ 0),
+  sinon de la plus basse ; la fréquence est affichée (`est.@100`) (Camille, 2026-12-01).
+- [x] D15. `synth/report.yml` est commité : c'est le livrable du candidat (à recouper avec le règlement du
+  concours) (Camille, 2026-12-01).
+- [x] D16. Le débit est donné en trames par seconde (Fmax ÷ intervalle) ; hulotte ne connaît pas K, le débit
+  d'information (× K) est expliqué dans la documentation (Camille, 2026-12-01).
 
 ## Objectif
 
@@ -228,15 +243,22 @@ Validé par Camille le 2026-11-20 :
 
 ## Phase 2 : rapport cycles et Fmax (prioritaire, D5)
 
-- `hulotte synth report <projet>` lit les fichiers témoins (cycles) et les résultats d'Odatix, puis affiche par bloc et par cible :
+Implémenté le 2026-12-01 (D12 à D16). `hulotte synth report <projet>` lit les fichiers témoins (cycles), le
+journal des lancements et `synth/results/results_<outil>.yml` (PyYAML, désormais dans `requirements.txt`), puis
+affiche une ligne par bloc, cible et point de cycles (D9) :
 
-  | Bloc | Cible | Vérifié | Fmax (MHz) | LUT | Reg | Condition | Latence (cycles / ns) | Intervalle | Débit (Mmots/s) |
-  |---|---|---|---|---|---|---|---|---|---|
+```
+Block               Check     Target             Result  Fmax (MHz)      LUT  Reg  Condition       Latency           Interval  Throughput
+Hamming_decoder_hw  verified  xc7a100t-csg324-1  yes     102.3 est.@100  84   118  Eb/N0 = 0.0 dB  17 cy = 166.1 ns  18 cy     5.685 Mframe/s
+```
 
-  avec une ligne par point de cycles enregistré (D9), et les moyennes à côté de min et max.
-
-  avec débit = Fmax ÷ intervalle, et latence en ns = cycles ÷ Fmax.
-- Le même rapport en YAML (`synth/report.yml`), pour le classement du concours.
+- Cycles : moyenne, avec l'étendue quand elle varie (`16 (15-17) cy`) ; latence en ns = cycles ÷ Fmax ;
+  débit = Fmax ÷ intervalle (D16).
+- Seuls les enregistrements `fmax_synthesis` et `custom_freq_synthesis` de la configuration `verified` comptent ;
+  pour chaque job, l'étape la plus avancée.
+- Le même rapport, plus complet (contrôle, empreinte, BRAM, DSP, marge, horodatage), dans `synth/report.yml` (D15).
+- `synth run --dry-run` affiche la commande sans lancer Odatix, et `doctor` affiche Odatix (présent, version).
+- Tests : `tests/test_synth_report_cli.py`, avec des résultats factices au format v2 (aucune synthèse).
 
 ### Où lire les résultats d'Odatix (essai réel)
 
@@ -255,8 +277,9 @@ Validé par Camille le 2026-11-20 :
 - **Sans `odatix fmax`**, une Fmax estimée se déduit d'une synthèse à fréquence fixe :
   Fmax ≈ 1000 / (1000 / f − Worst_Slack) MHz, soit environ 450 MHz pour l'essai. Le rapport l'affiche en
   la marquant « estimée » (D7) ; une Fmax mesurée par `odatix fmax` la remplace quand elle existe.
-- **À confirmer** : le `type` et les champs des entrées écrites par `odatix fmax` (pas encore essayé, à la
-  demande de Camille).
+- `odatix fmax` écrit des entrées de type `fmax_synthesis` dont la métrique `Fmax` (MHz) est lue dans
+  `log/frequency_search.log` (`odatix_eda_tools/vivado/metrics.yml` d'Odatix 4.0.0, lu le 2026-12-01 ; pas encore
+  essayé sur une vraie synthèse).
 
 ## Phase 3 : exploration de paramètres (plus tard, à discuter)
 
@@ -287,7 +310,8 @@ Lancer Odatix à distance (ssh), la synthèse ASIC, Yosys avec nextpnr (pas d'ex
 
 ## Points ouverts
 
-1. Format des résultats de `odatix fmax` : `odatix synth` est réglé (voir phase 2), `fmax` n'a pas été essayé.
+1. `odatix fmax` : format lu dans le code d'Odatix 4.0.0, jamais essayé sur une vraie synthèse ; le rapport est
+   à vérifier sur un premier essai réel, comme l'horodatage des entrées (heure locale du début du lancement).
 2. Le placement-routage est fait par défaut, avec de vraies broches : un bloc dont l'enveloppe dépasse les 210
    broches du CSG324 échouera au `pnr`. L'exemple Hamming en utilise une cinquantaine. Pour les gros blocs :
    `--synth-only` (D6), ou réduction des broches (hors périmètre pour l'instant).

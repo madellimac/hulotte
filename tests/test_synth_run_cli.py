@@ -74,7 +74,7 @@ class SynthRunTests(unittest.TestCase):
     def test_run_builds_the_odatix_command_and_runs_it_in_synth(self):
         self.mark_verified()
         result = self.run_cli("synth", "run", str(self.project_dir), "--freq", "100", "--freq", "150.5",
-                              "--synth-only", "--target", "xc7a35t-cpg236-1", "-j", "2", "--overwrite", "--yes")
+                              "--synth-only", "--target", "xc7a35t-cpg236-1", "-j", "2", "--yes")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Running in synth/:", result.stdout)
         self.assertIn("odatix ps", result.stdout)
@@ -84,6 +84,7 @@ class SynthRunTests(unittest.TestCase):
             "synth", "-c", "odatix.yml", "-t", "vivado", "-a", "Decoder_hw/verified",
             "--target", "xc7a35t-cpg236-1", "--at", "100", "--at", "150.5", "--until", "synthesis",
             "-j", "2", "-o", "-y", "-E", "-Q"])
+        self.assertIn("hulotte synth report", result.stdout)
         [run] = self.runs()
         self.assertEqual(run["blocks"], ["Decoder_hw"])
         self.assertEqual(run["states"], {"Decoder_hw": "verified"})
@@ -97,7 +98,35 @@ class SynthRunTests(unittest.TestCase):
         result = self.run_cli("synth", "run", str(self.project_dir))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         [call] = self.calls()
-        self.assertEqual(call["argv"], ["synth", "-c", "odatix.yml", "-t", "vivado", "-a", "Decoder_hw/verified", "-E", "-Q"])
+        self.assertEqual(call["argv"], ["synth", "-c", "odatix.yml", "-t", "vivado", "-a", "Decoder_hw/verified", "-o", "-E", "-Q"])
+
+    def test_reuse_lets_odatix_skip_finished_jobs(self):
+        # Without -o, Odatix skips a finished job without looking at the RTL: only on request.
+        self.mark_verified()
+        result = self.run_cli("synth", "run", str(self.project_dir), "--reuse", "--yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("may come from a former RTL", result.stdout)
+        self.assertNotIn("-o", self.calls()[0]["argv"])
+
+    def test_dry_run_prints_the_command_without_odatix(self):
+        self.mark_verified()
+        result = self.run_cli("synth", "run", str(self.project_dir), "--fmax", "--dry-run",
+                              HULOTTE_ODATIX="", PATH="/usr/bin:/bin")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("dry run, nothing was started", result.stdout)
+        self.assertIn("odatix fmax -c odatix.yml -t vivado -a Decoder_hw/verified -o -E -Q", result.stdout)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse((self.project_dir / "synth/results/hulotte_runs.yml").exists())
+
+        result = self.run_cli("synth", "run", str(self.project_dir), "--dry-run",
+                              FAKE_ODATIX_VERSION="3.0.0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_dry_run_still_refuses_unchecked_rtl(self):
+        result = self.run_cli("synth", "run", str(self.project_dir), "--dry-run")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("never verified", result.stderr)
 
     def test_fmax_runs_odatix_fmax_and_excludes_fixed_frequencies(self):
         self.mark_verified()
