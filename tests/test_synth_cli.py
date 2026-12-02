@@ -136,7 +136,7 @@ class SynthAddTests(unittest.TestCase):
             self.assertFalse((project_dir / "synth").exists())
 
     def test_generated_cmake_does_not_compile_the_synthesis_wrapper(self):
-        cmake = (REPOSITORY_ROOT / "templates/project/CMakeLists.txt.j2").read_text()
+        cmake = (REPOSITORY_ROOT / "src/hulotte/templates/project/CMakeLists.txt.j2").read_text()
         self.assertIn('"${CMAKE_CURRENT_SOURCE_DIR}/src/hw/*.sv"', cmake)
         self.assertNotIn("GLOB_RECURSE HULOTTE_VERILOG_SOURCES", cmake)
 
@@ -259,7 +259,7 @@ class SynthStatusTests(unittest.TestCase):
             self.assertIn("verified.txt differ from the check IN_WIDTH=5", result.stdout)
 
     def test_generated_cmake_writes_the_rtl_hash_header(self):
-        cmake = (REPOSITORY_ROOT / "templates/project/CMakeLists.txt.j2").read_text()
+        cmake = (REPOSITORY_ROOT / "src/hulotte/templates/project/CMakeLists.txt.j2").read_text()
         self.assertIn('list(FILTER HULOTTE_RTL_FILES EXCLUDE REGEX "^src/hw/synth/")', cmake)
         self.assertIn("CMAKE_CONFIGURE_DEPENDS", cmake)
         self.assertIn("hulotte_rtl_hash.hpp", cmake)

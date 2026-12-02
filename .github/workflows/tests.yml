@@ -1,0 +1,67 @@
+# Tests of Hulotte: the generator on several Python versions, the installed package, and the
+# native tests (projects compiled against StreamPU, Verilator blocks) on Linux.
+name: tests
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  generator:
+    name: generator, Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e .
+      - run: python -m unittest discover -s tests -v
+
+  package:
+    name: installed package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the wheel and install it in a fresh environment
+        run: |
+          python -m pip wheel --no-deps -w dist .
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/hulotte-*.whl
+      - name: Run the installed command outside the checkout
+        working-directory: /tmp
+        run: |
+          /tmp/venv/bin/hulotte --version
+          /tmp/venv/bin/hulotte module list
+          /tmp/venv/bin/hulotte init /tmp/project
+          test -f /tmp/project/src/main.cpp
+
+  native:
+    name: native tests (StreamPU, Verilator)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y verilator
+      - run: python -m pip install -e .
+      - name: Pinned StreamPU revision
+        id: pin
+        run: echo "revision=$(python -c 'import hulotte.cli as c; print(c.STREAMPU_REVISION)')" >> "$GITHUB_OUTPUT"
+      - name: Cache StreamPU
+        uses: actions/cache@v4
+        with:
+          path: dependencies/streampu
+          key: streampu-${{ runner.os }}-${{ steps.pin.outputs.revision }}
+      - run: hulotte deps install --library streampu
+      - run: HULOTTE_TEST_STREAMPU_ROOT=$PWD/dependencies/streampu python -m unittest discover -s tests -v

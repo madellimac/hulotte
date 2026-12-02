@@ -1,10 +1,10 @@
 # Installing Hulotte
 
-## Current installation model
+## Installation model
 
-Hulotte is not currently distributed as a Python package. Run `hulotte.py` from a Hulotte checkout; the generated project is a standalone C++17/CMake project.
+Hulotte is a Python package that provides the `hulotte` command. Install it with pip, from the repository or from a checkout; the generated project is a standalone C++17/CMake project that does not need Hulotte to build.
 
-Obtain the source archive or checkout for the intended release, and keep its `hulotte.py`, `requirements.txt`, and `templates/` directory together. Local development dependencies and Python environments are not included in a source distribution.
+From a checkout, `python3 hulotte.py <command>` also runs it without installing it.
 
 The active workflow requires StreamPU, or AFF3CT when you want to use AFF3CT modules (AFF3CT embeds its own StreamPU). Verilator is optional and only needed when creating a Verilator-backed module. UART and Ethernet are not yet integrated.
 
@@ -34,22 +34,25 @@ Install or select CMake separately if the system package is older than 3.20. Che
 cmake --version
 ```
 
-## Install the Python requirements
+## Install Hulotte
 
-From the Hulotte repository root:
+In a virtual environment:
 
 ```sh
-# Create a Python environment for Hulotte, if one does not already exist.
+# Create and activate a Python environment for Hulotte.
 python3 -m venv .venv
-# Activate the environment in the current shell.
 source .venv/bin/activate
-# Install the template engine required by the generator.
-python -m pip install -r requirements.txt
+# Install Hulotte from its repository (or `pip install .` from a checkout, `-e` to edit it).
+python -m pip install "git+https://github.com/madellimac/hulotte.git@dev"
+# Add Odatix for `hulotte synth run` (Vivado is installed separately).
+python -m pip install "hulotte[synth] @ git+https://github.com/madellimac/hulotte.git@dev"
+# Check the command.
+hulotte --version
 ```
 
-Activate this environment in each shell where you run Hulotte. If `venv` or pip is unavailable, install your operating system's Python virtual environment support first. Keep `hulotte.py` and its `templates/` directory together when moving the checkout.
+Jinja2 and PyYAML are installed with Hulotte. Generated C++ projects build and run without Python, Jinja2 or PyYAML.
 
-Jinja2 and PyYAML are required only by the generator. Generated C++ projects build and run without Python, Jinja2 or PyYAML.
+`hulotte deps install` puts StreamPU and AFF3CT under `dependencies/` in `HULOTTE_HOME` if it is set; else in the checkout when Hulotte runs from one (`python3 hulotte.py`, or `pip install -e .`); else in `~/.local/share/hulotte` (`$XDG_DATA_HOME/hulotte`). `hulotte doctor` prints where they are.
 
 ## Install StreamPU
 

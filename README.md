@@ -2,7 +2,14 @@
 
 Hulotte is currently a minimal generator for C++17/CMake projects using StreamPU. The processing graph stays visible and editable as C++ code, with no GUI or intermediate graph format.
 
-Version **0.1.0** is an initial experimental source release. See [CHANGELOG.md](CHANGELOG.md) for its scope and known limitations.
+Version **0.2.0** is in development (`dev` branch). See [CHANGELOG.md](CHANGELOG.md) for its scope and known limitations.
+
+```sh
+pip install "git+https://github.com/madellimac/hulotte.git@dev"   # provides the `hulotte` command
+hulotte doctor
+```
+
+From a checkout, `python3 hulotte.py <command>` runs the same command line without installing it.
 
 ## Current features
 
@@ -28,7 +35,7 @@ See [INSTALLATION.md](INSTALLATION.md) for setup and installation instructions.
 
 ## Requirements
 
-- Python 3.9 or later and Jinja2 (listed in `requirements.txt`).
+- Python 3.9 or later; Jinja2 and PyYAML are installed with Hulotte.
 - CMake 3.20 or later and a C++17 compiler.
 - StreamPU, or AFF3CT (which embeds its own StreamPU), installed with `python3 hulotte.py deps install`.
 - Verilator 5 or later is only required when generating a Verilator-backed module.

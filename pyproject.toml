@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hulotte"
+dynamic = ["version"]
+description = "Readable C++ StreamPU projects, from a C++ model to a synthesized hardware block"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Camille Leroux" }]
+requires-python = ">=3.9"
+dependencies = ["Jinja2>=3.1,<4", "PyYAML>=5.4"]
+keywords = ["StreamPU", "AFF3CT", "Verilator", "Odatix", "FPGA", "channel coding", "hardware/software co-simulation"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+    "Topic :: Software Development :: Code Generators",
+]
+
+[project.optional-dependencies]
+# `hulotte synth run` drives Odatix, which drives Vivado (installed separately).
+synth = ["odatix>=4.0.0"]
+
+[project.urls]
+Repository = "https://github.com/madellimac/hulotte"
+
+[project.scripts]
+hulotte = "hulotte.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "hulotte.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+hulotte = ["templates/**/*", "catalog/*.json"]

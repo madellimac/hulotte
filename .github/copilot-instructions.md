@@ -8,14 +8,15 @@ The current generator creates a `Source_random<int>` source, a custom `PassThrou
 
 ## Repository layout
 
-- `hulotte.py`: active CLI entry point; use `python3 hulotte.py init <directory>` to create a project.
-- `templates/project/`, `templates/custom/`, `templates/verilator/`, and `templates/catalog/`: active Jinja2 templates for generated files and integration previews.
-- `catalog/`: JSON descriptions (`streampu.json`, `aff3ct.json`) of existing library modules; `load_catalog()` in `hulotte.py` validates them. Add socket names, sizes and types only after checking the library headers, and only for template instantiations the library actually compiles.
-- `requirements.txt`: generator dependency on Jinja2.
-- `tests/test_new_project_cli.py`: tests for the active generator.
-- `README.md`: current prerequisites, usage, and feature status.
-- `legacy/`: archived scripts, Jinja templates, shared components, old projects, GUI prototypes, and generated test artifacts. Do not use these as the active implementation unless explicitly requested.
-- `dependencies/`: local third-party source checkouts. Do not modify or translate upstream dependency contents.
+- `src/hulotte/`: the Python package, installable with `pip install .` (command `hulotte`, or `python -m hulotte`).
+  - `cli.py`: the command line and all its functions.
+  - `templates/`: Jinja2 templates of generated files and integration previews (`project`, `custom`, `verilator`, `cfunction`, `catalog`, `synth`).
+  - `catalog/`: JSON descriptions (`streampu.json`, `aff3ct.json`) of existing library modules; `load_catalog()` validates them. Add socket names, sizes and types only after checking the library headers, and only for template instantiations the library actually compiles.
+- `hulotte.py`: runs the package from a checkout without installing it (`python3 hulotte.py <command>`); tests load it with `runpy`.
+- `pyproject.toml`: package metadata, dependencies (Jinja2, PyYAML), optional `synth` extra (Odatix), entry point.
+- `tests/`: tests of the generator; native tests run when `HULOTTE_TEST_STREAMPU_ROOT` or `HULOTTE_TEST_AFF3CT_ROOT` is set.
+- `doc/`: design specifications.
+- `dependencies/`: StreamPU and AFF3CT checkouts installed by `hulotte deps install` when running from a checkout (otherwise under `HULOTTE_HOME` or `~/.local/share/hulotte`). Do not modify or translate upstream dependency contents.
 
 ## Active workflow conventions
 
@@ -24,7 +25,7 @@ The current generator creates a `Source_random<int>` source, a custom `PassThrou
 - Connect tasks through StreamPU sockets, for example `source["task::socket"] = destination["task::socket"]`.
 - Generated projects use CMake and resolve StreamPU through `STREAMPU_ROOT`, or AFF3CT (with its embedded StreamPU, never together with the standalone one) through `AFF3CT_ROOT`.
 - Keep generated project files standalone and editable after initialization.
-- Keep generated C++/CMake/SystemVerilog content in templates rather than inline Python strings. Render with `StrictUndefined` and resolve template paths relative to the CLI script.
+- Keep generated C++/CMake/SystemVerilog content in templates rather than inline Python strings. Render with `StrictUndefined` and resolve template paths relative to the package (`src/hulotte/`).
 
 ## Language
 

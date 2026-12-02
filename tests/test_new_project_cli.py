@@ -48,13 +48,14 @@ class NewProjectCliTests(unittest.TestCase):
             source_dir.mkdir()
             copied_cli = source_dir / "hulotte.py"
             shutil.copy2(CLI_PATH, copied_cli)
-            shutil.copytree(REPOSITORY_ROOT / "templates", source_dir / "templates")
+            shutil.copytree(REPOSITORY_ROOT / "src/hulotte", source_dir / "src/hulotte",
+                            ignore=shutil.ignore_patterns("__pycache__"))
             result = subprocess.run(
                 [sys.executable, str(copied_cli), "init", str(root / "working")],
                 cwd=root, capture_output=True, text=True, timeout=30,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            (source_dir / "templates/project/main.cpp.j2").unlink()
+            (source_dir / "src/hulotte/templates/project/main.cpp.j2").unlink()
             result = subprocess.run(
                 [sys.executable, str(copied_cli), "init", str(root / "incomplete")],
                 cwd=root, capture_output=True, text=True, timeout=30,
@@ -68,7 +69,8 @@ class NewProjectCliTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(CLI_PATH), "--version"],
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "Hulotte 0.1.0")
+        namespace = runpy.run_path(str(CLI_PATH))
+        self.assertEqual(result.stdout.strip(), "Hulotte " + namespace["__version__"])
         namespace = runpy.run_path(str(CLI_PATH))
         with self.assertRaisesRegex(ValueError, "SystemVerilog keyword"):
             namespace["validate_module_name"]("logic", "verilator")
@@ -305,16 +307,20 @@ class NewProjectCliTests(unittest.TestCase):
         for library in ("streampu", "aff3ct"):
             self.assertTrue(load_catalog(library)["modules"])
         with tempfile.TemporaryDirectory() as temporary_directory:
+            # A copy of Hulotte with a broken catalog, run in its own process: the package of this
+            # process is already imported and would be used instead of the copy.
             script = Path(temporary_directory) / "hulotte.py"
             shutil.copy2(CLI_PATH, script)
-            (Path(temporary_directory) / "catalog").mkdir()
+            shutil.copytree(REPOSITORY_ROOT / "src/hulotte", Path(temporary_directory) / "src/hulotte",
+                            ignore=shutil.ignore_patterns("__pycache__"))
             broken = {"library": "aff3ct", "namespace": "x", "include": "x.hpp",
                       "modules": [{"id": "A", "summary": "s", "class": "A", "arguments": [], "tasks": []}]}
-            (Path(temporary_directory) / "catalog/aff3ct.json").write_text(
+            (Path(temporary_directory) / "src/hulotte/catalog/aff3ct.json").write_text(
                 __import__("json").dumps(broken), encoding="utf-8")
-            isolated = runpy.run_path(str(script))
-            with self.assertRaisesRegex(ValueError, r"aff3ct\.json.*'A' needs at least one task"):
-                isolated["load_catalog"]("aff3ct")
+            result = subprocess.run([sys.executable, str(script), "module", "list", "--library", "aff3ct"],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertRegex(result.stderr, r"aff3ct\.json.*'A' needs at least one task")
 
     def test_dependencies_are_compiled_for_the_native_instruction_set_on_x86_64_only(self):
         namespace = runpy.run_path(str(CLI_PATH))
@@ -1331,3 +1337,21 @@ catch (const std::exception& error)
 
 if __name__ == "__main__":
     unittest.main()
+
+class HulotteHomeTests(unittest.TestCase):
+    def test_dependencies_go_to_hulotte_home_the_checkout_or_the_user_data_directory(self):
+        namespace = runpy.run_path(str(CLI_PATH))
+        home = namespace["hulotte_home"]
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            with patch.dict(os.environ, {"HULOTTE_HOME": temporary_directory}):
+                self.assertEqual(home(), Path(temporary_directory).resolve())
+                self.assertEqual(namespace["stream_pu_path"](), Path(temporary_directory).resolve() / "dependencies/streampu")
+        with patch.dict(os.environ, {"HULOTTE_HOME": ""}):
+            self.assertEqual(home(), REPOSITORY_ROOT)  # run from this checkout
+        # Installed elsewhere than a checkout: the user data directory.
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            installed = Path(temporary_directory) / "site-packages/hulotte/cli.py"
+            installed.parent.mkdir(parents=True)
+            with patch.dict(home.__globals__, {"__file__": str(installed)}), \
+                 patch.dict(os.environ, {"HULOTTE_HOME": "", "XDG_DATA_HOME": temporary_directory}):
+                self.assertEqual(home(), Path(temporary_directory) / "hulotte")
