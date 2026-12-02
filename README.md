@@ -35,7 +35,7 @@ See [INSTALLATION.md](INSTALLATION.md) for setup and installation instructions.
 
 ## Requirements
 
-- Python 3.9 or later; Jinja2 and PyYAML are installed with Hulotte.
+- Python 3.10 or later; Jinja2 and PyYAML are installed with Hulotte.
 - CMake 3.20 or later and a C++17 compiler.
 - StreamPU, or AFF3CT (which embeds its own StreamPU), installed with `python3 hulotte.py deps install`.
 - Verilator 5 or later is only required when generating a Verilator-backed module.

@@ -9,7 +9,7 @@ description = "Readable C++ StreamPU projects, from a C++ model to a synthesized
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Camille Leroux" }]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = ["Jinja2>=3.1,<4", "PyYAML>=5.4"]
 keywords = ["StreamPU", "AFF3CT", "Verilator", "Odatix", "FPGA", "channel coding", "hardware/software co-simulation"]
 classifiers = [

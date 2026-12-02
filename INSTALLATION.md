@@ -10,7 +10,7 @@ The active workflow requires StreamPU, or AFF3CT when you want to use AFF3CT mod
 
 ## Requirements
 
-- Python 3.9 or later, with pip and virtual environment support.
+- Python 3.10 or later, with pip and virtual environment support.
 - Jinja2 3.1 or later and PyYAML 5.4 or later (read by `hulotte synth report`), as specified in `requirements.txt`.
 - CMake 3.20 or later.
 - A C++17 compiler, such as GCC or Clang.
