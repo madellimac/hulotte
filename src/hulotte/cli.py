@@ -1513,8 +1513,9 @@ def run_doctor(repository_root: Path) -> int:
     return 1 if missing_tools or not dependencies_ready else 0
 
 
-def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Create and build readable Hulotte C++ projects")
+def build_parser() -> argparse.ArgumentParser:
+    """Command line of Hulotte; also read by the documentation to write its CLI reference."""
+    parser = argparse.ArgumentParser(prog="hulotte", description="Create and build readable Hulotte C++ projects")
     parser.add_argument("--version", action="version", version=f"Hulotte {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
     init_parser = subparsers.add_parser("init", help="create a StreamPU project")
@@ -1588,7 +1589,11 @@ def main(argv=None) -> int:
     install_parser.add_argument("--dry-run", action="store_true", help="show the planned installation without changing files")
     deps_subparsers.add_parser("status", help="show the local StreamPU and AFF3CT installation status")
     subparsers.add_parser("doctor", help="check build tools and installed dependencies")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
 
     repository_root = hulotte_home()
     if args.command == "deps":

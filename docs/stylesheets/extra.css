@@ -1,0 +1,42 @@
+/* Hulotte colours: teal ink and coral accent of the logo. */
+:root {
+  --md-primary-fg-color: #0E4F56;
+  --md-primary-fg-color--light: #2A6F76;
+  --md-primary-fg-color--dark: #0B3238;
+  --md-accent-fg-color: #E8603C;
+  --md-accent-fg-color--transparent: rgba(232, 96, 60, 0.1);
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #0B3238;
+  --md-default-bg-color: #0F1E21;
+  --md-typeset-a-color: #7FC6C0;
+  --md-accent-fg-color: #FF7A4F;
+}
+
+/* Home page hero */
+.hulotte-hero {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  margin: 1rem 0 2rem;
+}
+.hulotte-hero img {
+  width: 9rem;
+  flex: none;
+}
+.hulotte-hero h1 {
+  margin: 0 0 0.4rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.hulotte-hero p {
+  margin: 0.2rem 0;
+  font-size: 0.95rem;
+}
+@media screen and (max-width: 40em) {
+  .hulotte-hero {
+    flex-direction: column;
+    text-align: center;
+  }
+}

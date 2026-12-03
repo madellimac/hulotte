@@ -4,6 +4,8 @@ Hulotte is currently a minimal generator for C++17/CMake projects using StreamPU
 
 Version **0.2.0** is in development (`dev` branch). See [CHANGELOG.md](CHANGELOG.md) for its scope and known limitations.
 
+Documentation: **https://madellimac.github.io/hulotte/** (installation, tutorial, how-to guides, command line reference).
+
 ```sh
 pip install "git+https://github.com/madellimac/hulotte.git@dev"   # provides the `hulotte` command
 hulotte doctor

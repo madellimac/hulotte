@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Documentation site (MkDocs Material, `docs/`, published by GitHub Pages from `dev`): installation, a three-step tutorial with real outputs, how-to guides, concepts, and a command line reference generated from the parser (`build_parser()`). `pip install ".[docs]"` installs the tools; `mkdocs serve` previews it.
 - Hulotte is a Python package (`pyproject.toml`, sources under `src/hulotte/`): `pip install .`, or from the repository, provides the `hulotte` command (also `python -m hulotte`); the `synth` extra adds Odatix. `python3 hulotte.py` still runs it from a checkout. `hulotte deps install` puts StreamPU and AFF3CT in `HULOTTE_HOME`, in the checkout when Hulotte runs from one, or in `~/.local/share/hulotte`. Python 3.10 or later. Version 0.2.0.dev0.
 - Continuous integration (GitHub Actions): the generator on Python 3.10 and 3.13, the installed wheel outside the checkout, and the native tests against StreamPU with Verilator.
 - `hulotte synth report` combines the cycles recorded by the simulation check with the Odatix results: one line per block, target and cycle point, with the Fmax (measured by `--fmax`, or estimated from the worst slack of a fixed-frequency synthesis), LUT and registers, latency in cycles and ns, interval and throughput. Each result is marked with its provenance (`yes`, `STALE`, `forced`, `unchecked`, `unknown`). The same data goes to `synth/report.yml`, to commit. PyYAML is now required (`requirements.txt`).

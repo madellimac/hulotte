@@ -51,3 +51,6 @@ Makefile
 
 # Local waveform outputs
 traces/
+
+# Documentation site built by mkdocs
+/site/
