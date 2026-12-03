@@ -1,0 +1,11 @@
+# Written by mark_verified() when the test passed: the RTL below, with these parameters,
+# passed this test. Commit this file; `hulotte synth status` compares it with src/hw.
+module: "Fir_filter"
+test: "fir_filter"
+date: "2026-12-03T11:47:16"
+rtl_sha256: "cc58d86bd54ff74c0bd53e584f5ffc24756a3d6b257c46d666356202e9aaef12"
+rtl_files:
+  "src/hw/Fir_filter.sv": "0f05ee9b83a10cddfdf0de666d951271ed0224d89e21a4017233f811849e3da5"
+parameters: {"IN_WIDTH": 16, "IN_LANES": 1, "OUT_WIDTH": 16, "OUT_LANES": 1}
+cycles:
+  - {"condition": "8 frames of 64 samples per execution", "frames": 256, "latency_min": 66, "latency_mean": 66, "latency_max": 66, "interval_min": 64, "interval_mean": 64, "interval_max": 64}

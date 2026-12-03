@@ -16,6 +16,9 @@ nav:
       - First project: tutorial/first_project.md
       - A hardware block: tutorial/hardware_block.md
       - Check and synthesize: tutorial/check_and_synthesize.md
+  - Examples:
+      - examples/index.md
+      - FIR filter: examples/fir_filter.md
   - How-to guides:
       - Write a C++ module: guides/custom_module.md
       - Use StreamPU and AFF3CT modules: guides/catalog.md
@@ -23,6 +26,7 @@ nav:
       - Describe a hardware stream: guides/stream_interface.md
       - Measure cycles: guides/cycles.md
       - View waveforms: guides/waveforms.md
+      - Draw the chain: guides/graph.md
       - Update a project: guides/update.md
       - Synthesize with Odatix: guides/synthesis.md
   - Concepts: concepts.md

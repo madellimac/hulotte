@@ -53,7 +53,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y verilator
+      - run: sudo apt-get update && sudo apt-get install -y verilator graphviz
       - run: python -m pip install -e .
       - name: Pinned StreamPU revision
         id: pin
@@ -65,3 +65,14 @@ jobs:
           key: streampu-${{ runner.os }}-${{ steps.pin.outputs.revision }}
       - run: hulotte deps install --library streampu
       - run: HULOTTE_TEST_STREAMPU_ROOT=$PWD/dependencies/streampu python -m unittest discover -s tests -v
+      - name: Build, test and draw the examples
+        env:
+          STREAMPU_ROOT: ${{ github.workspace }}/dependencies/streampu
+        run: |
+          for example in examples/*/; do
+            [ -f "$example/CMakeLists.txt" ] || continue
+            cmake -S "$example" -B "$example/build"
+            cmake --build "$example/build" --parallel
+            ctest --test-dir "$example/build" --output-on-failure
+            hulotte graph "$example" -o "/tmp/$(basename "$example").svg"
+          done
