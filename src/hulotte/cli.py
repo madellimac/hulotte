@@ -19,6 +19,7 @@ from typing import Callable, Optional
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateError
 
 from . import __version__
+from . import graph as chain_graph
 
 STREAMPU_URL = "https://github.com/aff3ct/streampu.git"
 STREAMPU_REVISION = "b036089b872a950ae5fe6eae31e7963a4e043670"
@@ -1589,6 +1590,13 @@ def build_parser() -> argparse.ArgumentParser:
     install_parser.add_argument("--dry-run", action="store_true", help="show the planned installation without changing files")
     deps_subparsers.add_parser("status", help="show the local StreamPU and AFF3CT installation status")
     subparsers.add_parser("doctor", help="check build tools and installed dependencies")
+    graph_parser = subparsers.add_parser(
+        "graph", help="draw the StreamPU chain of a built project (Graphviz; hardware blocks highlighted)")
+    graph_parser.add_argument("project_dir", type=Path, help="existing Hulotte project directory, already built")
+    graph_parser.add_argument("-o", "--output", type=Path,
+                              help="output file, .svg, .png, .pdf or .dot (default: chain.svg in the project)")
+    graph_parser.add_argument("--build-dir", type=Path, help="CMake build directory (default: build in the project)")
+    graph_parser.add_argument("--raw", action="store_true", help="keep the DOT of StreamPU as it is, without redrawing it")
     return parser
 
 
@@ -1613,6 +1621,21 @@ def main(argv=None) -> int:
 
     if args.command == "doctor":
         return run_doctor(repository_root)
+
+    if args.command == "graph":
+        project_dir = args.project_dir.resolve()
+        output = args.output or project_dir / "chain.svg"
+        if output.suffix.lstrip(".").lower() not in chain_graph.FORMATS:
+            print(f"ERROR: {output.name}: the output must end with .{', .'.join(chain_graph.FORMATS)}", file=sys.stderr)
+            return 1
+        try:
+            written = chain_graph.draw_graph(project_dir, output.resolve(),
+                                             (args.build_dir or project_dir / "build").resolve(), args.raw)
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 1
+        print(f"Chain drawn in {written}")
+        return 0
 
     if args.command == "update":
         try:

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `hulotte graph <project>` draws the StreamPU chain of a built project with Graphviz (`.svg`, `.png`, `.pdf` or `.dot`): one box per task, input sockets on the left and output sockets on the right, Verilator blocks and C modules highlighted. The generated `main.cpp` writes the chain with `Sequence::export_dot()` and stops when `HULOTTE_GRAPH` names a file; older projects get the lines to add. `--raw` keeps the DOT of StreamPU.
 - Documentation site (MkDocs Material, `docs/`, published by GitHub Pages from `dev`): installation, a three-step tutorial with real outputs, how-to guides, concepts, and a command line reference generated from the parser (`build_parser()`). `pip install ".[docs]"` installs the tools; `mkdocs serve` previews it.
 - Hulotte is a Python package (`pyproject.toml`, sources under `src/hulotte/`): `pip install .`, or from the repository, provides the `hulotte` command (also `python -m hulotte`); the `synth` extra adds Odatix. `python3 hulotte.py` still runs it from a checkout. `hulotte deps install` puts StreamPU and AFF3CT in `HULOTTE_HOME`, in the checkout when Hulotte runs from one, or in `~/.local/share/hulotte`. Python 3.10 or later. Version 0.2.0.dev0.
 - Continuous integration (GitHub Actions): the generator on Python 3.10 and 3.13, the installed wheel outside the checkout, and the native tests against StreamPU with Verilator.
