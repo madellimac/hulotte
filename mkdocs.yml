@@ -19,6 +19,7 @@ nav:
   - Examples:
       - examples/index.md
       - FIR filter: examples/fir_filter.md
+      - Digit classifier: examples/digit_mlp.md
   - How-to guides:
       - Write a C++ module: guides/custom_module.md
       - Use StreamPU and AFF3CT modules: guides/catalog.md

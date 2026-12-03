@@ -4,7 +4,8 @@
         --signal TOP.clk --signal TOP.in_valid --signal TOP.in_data:signed --signal TOP.in_last ...
 
 A signal is a full VCD name (scopes joined by dots); ":signed" shows a bus as signed decimal, ":hex" as
-hexadecimal (default: unsigned decimal). Standard library only.
+hexadecimal, ":enum=IDLE,RUN,DONE" by the names of its values 0, 1, 2... (default: unsigned decimal).
+Standard library only.
 """
 
 from __future__ import annotations
@@ -78,6 +79,9 @@ def format_bus(bits: str, width: int, style: str) -> str:
     if any(c in "xXzZ" for c in bits):
         return "x"
     number = int(bits, 2)
+    if style.startswith("enum="):
+        names = style[len("enum="):].split(",")
+        return names[number] if number < len(names) else str(number)
     if style == "hex":
         return f"{number:0{(width + 3) // 4}x}"
     if style == "signed" and number >= 1 << (width - 1):
@@ -138,9 +142,10 @@ def main() -> None:
     parser.add_argument("-o", "--output", type=Path, required=True)
     parser.add_argument("--start", type=float, required=True, help="first time shown, in VCD time units")
     parser.add_argument("--end", type=float, required=True, help="last time shown")
-    parser.add_argument("--signal", action="append", required=True, help="NAME or NAME:signed or NAME:hex")
+    parser.add_argument("--signal", action="append", required=True,
+                        help="NAME, NAME:signed, NAME:hex or NAME:enum=A,B,C")
     args = parser.parse_args()
-    signals = [(s.split(":")[0], s.split(":")[1] if ":" in s else "unsigned") for s in args.signal]
+    signals = [(s.partition(":")[0], s.partition(":")[2] or "unsigned") for s in args.signal]
     widths, changes = read_vcd(args.vcd, [name for name, _ in signals], args.end)
     args.output.write_text(draw(widths, changes, signals, args.start, args.end), encoding="utf-8")
     print(f"Waveform drawn in {args.output}")

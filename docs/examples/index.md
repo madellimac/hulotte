@@ -16,7 +16,17 @@ Complete projects, generated with Hulotte and built by the continuous integratio
 
     `Verilator` `fixed point` `waveforms`
 
+-   [![Digit classifier](../assets/examples/digit_mlp/digits.svg)](digit_mlp.md)
+
+    ---
+
+    **[Digit classifier](digit_mlp.md)**
+
+    A small neural network with int8 weights reads handwritten digits, checked bit for bit against its C++
+    model and compared with the float network it comes from. 96.1 % in hardware, 96.4 % in float.
+
+    `Verilator` `neural network` `back-pressure`
+
 </div>
 
-More examples are coming: a small neural network classifying handwritten digits, and an error-correcting
-decoder with its error-rate curve.
+Coming next: an error-correcting decoder with its error-rate curve.
