@@ -2,7 +2,8 @@
 
 A small neural network, a 64-16-10 perceptron with int8 weights, classifies 8x8 images of handwritten digits.
 It is written in SystemVerilog, simulated by Verilator inside a StreamPU chain, checked image by image against
-its integer C++ reference, and compared with the float network it was quantized from. Documentation page, with
+its integer C++ reference, and compared with the float network it was quantized from. Everything is in the code, weights and test images:
+building and running need nothing else than StreamPU and Verilator, and no training. Documentation page, with
 the figures: https://madellimac.github.io/hulotte/examples/digit_mlp/
 
 ```text
@@ -17,11 +18,12 @@ Digit_source --image--+--> Mlp_hw (Verilator) --+--> Comparator <-- Mlp_referenc
 | `src/hw/Mlp_hw.sv` | the network: 16 then 10 multiply-accumulate units, 90 cycles per image |
 | `src/custom/Mlp_reference.cpp` | the same integer network in C++, bit for bit |
 | `src/custom/Mlp_float.cpp` | the float network before quantization |
-| `src/custom/Mlp_weights.hpp` | float and int8 weights, written by `train.py` |
-| `src/custom/Digit_source.cpp` | source: the test images of `data/digits_test.csv` |
+| `src/custom/Mlp_weights.hpp` | float and int8 weights |
+| `src/custom/Digit_images.hpp` | the 360 test images and their labels |
+| `src/custom/Digit_source.cpp` | source: one test image per frame |
 | `src/custom/Classification_monitor.cpp` | accuracy of both networks; records predictions |
-| `train.py` | trains, quantizes and writes the weights (numpy, scikit-learn) |
-| `plot_digits.py` | draws the recorded images with their predictions (matplotlib) |
+| `tools/train.py` | how the weights and images were made (optional: numpy, scikit-learn) |
+| `tools/plot_digits.py` | draws the recorded images with their predictions (optional, matplotlib) |
 
 The project was created with `hulotte init`, `hulotte module add --name Mlp_reference`,
 `hulotte module add --name Mlp_float` and
@@ -43,7 +45,7 @@ Mlp_hw: 360 frame(s), latency min/mean/max = 90/90/90 cycles, interval min/mean/
 [PASS] The hardware classifies the 360 images exactly as its integer C++ reference.
 ```
 
-To train again (a few seconds), then rebuild: `pip install numpy scikit-learn && python train.py`.
+To train again (a few seconds, same result), then rebuild: `pip install numpy scikit-learn && python tools/train.py`.
 
 ## Data
 

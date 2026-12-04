@@ -1,6 +1,6 @@
 """Plot the noisy input and the output of the hardware filter, from results/fir_signals.csv.
 
-    ./build/fir_filter && python plot_signals.py [-o signals.svg]
+    ./build/fir_filter && python tools/plot_signals.py [-o signals.svg]   (from the example directory)
 
 Needs matplotlib (pip install matplotlib).
 """

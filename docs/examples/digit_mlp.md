@@ -20,7 +20,9 @@ Quantizing to int8 costs one image out of 360; the hardware and its integer refe
 ## The network
 
 A perceptron with one hidden layer: 64 pixels (values 0 to 16) → 16 hidden neurons (ReLU) → 10 classes.
-`train.py` trains it in a few seconds with numpy, then quantizes it:
+The example is self-contained: the weights and the 360 test images are in the code, and building it needs no
+training and no data file. They come from `tools/train.py`, which trained the network in a few seconds with
+numpy, then quantized it:
 
 ```text
 acc1[n]  = b1[n] + Σp w1[n][p] · x[p]          w1: int8
@@ -30,7 +32,8 @@ class    = first index of the highest score
 ```
 
 The script writes the same weights into `src/custom/Mlp_weights.hpp`, for the C++ models, and between two
-markers of `src/hw/Mlp_hw.sv`: the hardware and its reference cannot drift apart.
+markers of `src/hw/Mlp_hw.sv`, and the test images into `src/custom/Digit_images.hpp`: the hardware and its
+reference cannot drift apart. Running it again gives the same weights, bit for bit.
 
 ## The chain
 

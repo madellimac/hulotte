@@ -18,7 +18,6 @@
 #include "custom/Mlp_reference.hpp"
 
 #include <cstdlib>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -31,9 +30,7 @@ int main(int argc, char** argv) try
     constexpr int n_pixels = 64;
     constexpr int images_per_execution = 8; // streamed back to back through the hardware
 
-    // The test images are next to the sources, wherever the executable runs from (CTest runs it in build/).
-    const auto example_dir = std::filesystem::path(__FILE__).parent_path().parent_path();
-    hulotte::module::Digit_source source((example_dir / "data/digits_test.csv").string());
+    hulotte::module::Digit_source source; // the 360 test images, compiled in (Digit_images.hpp)
     hulotte::module::Mlp_hw mlp_hw(n_pixels, 1, vcd ? "traces/mlp_hw.vcd" : "");
     hulotte::module::Mlp_reference mlp_ref(n_pixels, 1);
     hulotte::module::Mlp_float mlp_float(n_pixels, 1);

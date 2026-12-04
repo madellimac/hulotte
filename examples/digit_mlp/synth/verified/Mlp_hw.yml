@@ -2,10 +2,10 @@
 # passed this test. Commit this file; `hulotte synth status` compares it with src/hw.
 module: "Mlp_hw"
 test: "digit_mlp"
-date: "2026-12-03T12:09:41"
-rtl_sha256: "54ae153615e63bec259a0221fa225236c0ac78049d438635601c1aea3552efc6"
+date: "2026-12-04T07:45:15"
+rtl_sha256: "06a650d2ceaf11a33e50c036f1a99a723423657f050d2e54c2bfb1ffbf9b98c1"
 rtl_files:
-  "src/hw/Mlp_hw.sv": "d92a73e2f9d648eb70cb30a7c8ac02ee7c76ec6ca19865efbef109433ea84401"
+  "src/hw/Mlp_hw.sv": "316821ab32bbb6001f992a9708c146ec0b49d254ab03933f8a7483f287e02ea7"
 parameters: {"IN_WIDTH": 5, "IN_LANES": 8, "OUT_WIDTH": 4, "OUT_LANES": 1}
 cycles:
   - {"condition": "one 8x8 image", "frames": 360, "latency_min": 90, "latency_mean": 90, "latency_max": 90, "interval_min": 90, "interval_mean": 90, "interval_max": 90}

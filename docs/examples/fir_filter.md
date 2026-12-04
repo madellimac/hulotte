@@ -31,7 +31,8 @@ fir_hw["simulate::output"] = recorder["record::filtered"];
 ## The hardware
 
 The filter computes y[n] = Σ c[k] x[n−k] with 15 coefficients in Q15 (a low-pass at 0.05 of the sampling
-frequency, Hamming window, computed by `coefficients.py`). It is a three-stage pipeline that accepts one sample
+frequency, Hamming window). The coefficients are written in the code;
+`tools/coefficients.py` shows how they were computed. It is a three-stage pipeline that accepts one sample
 per clock cycle:
 
 1. the sample enters the delay line;

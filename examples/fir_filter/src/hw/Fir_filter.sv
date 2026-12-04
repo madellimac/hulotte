@@ -1,4 +1,4 @@
-// 15-tap low-pass FIR filter, Q15 coefficients (coefficients.py), one sample per clock cycle.
+// 15-tap low-pass FIR filter, Q15 coefficients (tools/coefficients.py), one sample per clock cycle.
 //
 // Ready/Valid stream interface driven by the hulotte::module::Fir_filter adapter: one 16-bit signed
 // sample per beat on each side. The delay line is kept from one frame to the next, so consecutive

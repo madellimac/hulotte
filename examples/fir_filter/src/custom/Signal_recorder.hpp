@@ -7,7 +7,7 @@
 namespace hulotte::module {
 
 // Sink that records the first samples of two signals and writes them to a CSV file
-// (columns n, noisy, filtered), for plot_signals.py.
+// (columns n, noisy, filtered), for tools/plot_signals.py.
 // Task "record": sockets "noisy" and "filtered" hold frame_size samples each.
 class Signal_recorder : public spu::module::Stateful
 {

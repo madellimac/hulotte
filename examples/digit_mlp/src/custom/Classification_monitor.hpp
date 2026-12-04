@@ -8,7 +8,7 @@
 namespace hulotte::module {
 
 // Counts the correct answers of the hardware and float classifiers, and records the first images with
-// their predictions in a CSV file (label, hardware, float, then 64 pixels), for plot_digits.py.
+// their predictions in a CSV file (label, hardware, float, then 64 pixels), for tools/plot_digits.py.
 // Task "check": sockets "image" (64 pixels), "label", "hardware" and "float" (1 class each).
 class Classification_monitor : public spu::module::Stateful
 {

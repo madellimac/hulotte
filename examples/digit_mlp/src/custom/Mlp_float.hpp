@@ -6,7 +6,7 @@
 
 namespace hulotte::module {
 
-// Float model of the perceptron, as trained by train.py, before quantization.
+// Float model of the perceptron, as trained by tools/train.py, before quantization.
 // Task "process": socket "in" holds the 64 pixels of an image (0 to 16), socket "out" its class.
 class Mlp_float : public spu::module::Stateful
 {

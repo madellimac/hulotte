@@ -1,6 +1,6 @@
 """Draw the first test images with the class found by the hardware, from results/predictions.csv.
 
-    ./build/digit_mlp && python plot_digits.py [-o digits.svg]
+    ./build/digit_mlp && python tools/plot_digits.py [-o digits.svg]   (from the example directory)
 
 Needs matplotlib (pip install matplotlib).
 """

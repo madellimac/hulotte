@@ -1,5 +1,5 @@
 #pragma once
-// Written by train.py: do not edit. Weights of the 64-16-10 perceptron, float and int8.
+// Written by tools/train.py: do not edit. Weights of the 64-16-10 perceptron, float and int8.
 // w1[n * n_in + p] weighs pixel p for hidden neuron n; w2[m * n_hidden + n] weighs hidden n for class m.
 
 #include <array>

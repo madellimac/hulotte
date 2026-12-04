@@ -1,10 +1,11 @@
 """Train the 64-16-10 perceptron of the example on the 8x8 digits of scikit-learn, then quantize it.
 
     pip install numpy scikit-learn
-    python train.py
+    python tools/train.py
 
-Writes, from the same trained network, so that they cannot drift apart:
-  - data/digits_test.csv           the test images (label, then 64 pixels from 0 to 16);
+The example does not need it: its outputs are committed. Writes, from the same trained network, so that they
+cannot drift apart:
+  - src/custom/Digit_images.hpp    the test images (pixels from 0 to 16) and their labels;
   - src/custom/Mlp_weights.hpp     float and int8 weights, for Mlp_float and Mlp_reference;
   - src/hw/Mlp_hw.sv               int8 weights, between the WEIGHTS markers.
 
@@ -26,7 +27,7 @@ from sklearn.datasets import load_digits
 from sklearn.model_selection import train_test_split
 
 N_IN, N_HIDDEN, N_OUT = 64, 16, 10
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]     # the example directory
 
 
 def train(x: np.ndarray, y: np.ndarray, epochs: int = 1500, rate: float = 0.01, seed: int = 0):
@@ -88,7 +89,7 @@ def write_cpp(params, q: dict, path: Path) -> None:
     w1, b1, w2, b2 = params
     real = lambda v: f"{v:.8g}f"
     path.write_text(f"""#pragma once
-// Written by train.py: do not edit. Weights of the 64-16-10 perceptron, float and int8.
+// Written by tools/train.py: do not edit. Weights of the 64-16-10 perceptron, float and int8.
 // w1[n * n_in + p] weighs pixel p for hidden neuron n; w2[m * n_hidden + n] weighs hidden n for class m.
 
 #include <array>
@@ -125,6 +126,33 @@ constexpr std::array<std::int32_t, {N_OUT}> b2 = {{
 """, encoding="utf-8")
 
 
+def write_images(images: np.ndarray, labels: np.ndarray, path: Path) -> None:
+    rows = ",\n".join("    {" + ", ".join(str(int(v)) for v in image) + "}" for image in images)
+    path.write_text(f"""#pragma once
+// Written by tools/train.py: do not edit. The test images of the 8x8 digits of scikit-learn (20 %,
+// random_state=0), from "Optical Recognition of Handwritten Digits", E. Alpaydin and C. Kaynak, UCI Machine
+// Learning Repository, 1998, https://doi.org/10.24432/C50P49, CC BY 4.0.
+
+#include <array>
+#include <cstdint>
+
+namespace digits {{
+
+constexpr int n_images = {len(labels)};
+constexpr int n_pixels = {N_IN};
+
+// Pixels from 0 (white) to 16 (black), row by row.
+constexpr std::array<std::array<std::uint8_t, n_pixels>, n_images> images = {{{{
+{rows}
+}}}};
+
+constexpr std::array<std::uint8_t, n_images> labels = {{
+{c_array(labels, 30)}}};
+
+}}
+""", encoding="utf-8")
+
+
 def sv_literal(value: int, width: int) -> str:
     return f"-{width}'sd{-value}" if value < 0 else f"{width}'sd{value}"
 
@@ -133,7 +161,7 @@ def write_sv(q: dict, path: Path) -> None:
     rows = lambda matrix, width: ",\n".join(
         "        '{" + ", ".join(sv_literal(int(v), width) for v in row) + "}" for row in matrix)
     block = (
-        "    // BEGIN WEIGHTS (written by train.py: do not edit)\n"
+        "    // BEGIN WEIGHTS (written by tools/train.py: do not edit)\n"
         f"    localparam int HIDDEN_SHIFT = {q['shift']};\n"
         f"    localparam logic signed [7:0] W1 [N_HIDDEN][N_IN] = '{{\n{rows(q['w1'], 8)}\n    }};\n"
         f"    localparam logic signed [31:0] B1 [N_HIDDEN] = '{{"
@@ -160,11 +188,7 @@ def main() -> None:
     int_accuracy = np.mean(predict_int(q, x_test) == y_test)
     agreement = np.mean(predict_float(params, x_test) == predict_int(q, x_test))
 
-    (HERE / "data").mkdir(exist_ok=True)
-    with open(HERE / "data/digits_test.csv", "w") as csv:
-        csv.write("label," + ",".join(f"p{i}" for i in range(N_IN)) + "\n")
-        for label, image in zip(y_test, x_test):
-            csv.write(f"{label}," + ",".join(str(int(v)) for v in image) + "\n")
+    write_images(x_test, y_test, HERE / "src/custom/Digit_images.hpp")
     write_cpp(params, q, HERE / "src/custom/Mlp_weights.hpp")
     write_sv(q, HERE / "src/hw/Mlp_hw.sv")
 

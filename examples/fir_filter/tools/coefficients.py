@@ -1,6 +1,6 @@
 """Coefficients of the FIR filter: 15-tap low-pass, Hamming window, quantized to Q15.
 
-Run it to print the coefficients pasted into src/hw/Fir_filter.sv and src/custom/Fir_reference.cpp.
+The example does not need it: the coefficients are in the code. Run it to print the coefficients pasted into src/hw/Fir_filter.sv and src/custom/Fir_reference.cpp.
 Only the Python standard library is needed.
 """
 

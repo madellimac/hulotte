@@ -42,7 +42,7 @@ Fir_reference* Fir_reference::clone() const
 }
 
 namespace {
-// Q15 coefficients, printed by coefficients.py; the same as in src/hw/Fir_filter.sv.
+// Q15 coefficients, printed by tools/coefficients.py; the same as in src/hw/Fir_filter.sv.
 constexpr std::array<int, 15> coefficients = {
     144, 310, 789, 1620, 2698, 3784, 4593, 4892, 4593, 3784, 2698, 1620, 789, 310, 144};
 }

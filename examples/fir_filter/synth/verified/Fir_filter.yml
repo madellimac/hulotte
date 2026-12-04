@@ -2,10 +2,10 @@
 # passed this test. Commit this file; `hulotte synth status` compares it with src/hw.
 module: "Fir_filter"
 test: "fir_filter"
-date: "2026-12-03T11:47:16"
-rtl_sha256: "cc58d86bd54ff74c0bd53e584f5ffc24756a3d6b257c46d666356202e9aaef12"
+date: "2026-12-04T07:45:09"
+rtl_sha256: "1922ff92a5fec3a0d333eb5a5b4f0d898611e9428302977167c217f62e1b11c1"
 rtl_files:
-  "src/hw/Fir_filter.sv": "0f05ee9b83a10cddfdf0de666d951271ed0224d89e21a4017233f811849e3da5"
+  "src/hw/Fir_filter.sv": "b3d63a787c35037763b92f3b920436ef93214639201ae5c6b5cd0e3b1b89e340"
 parameters: {"IN_WIDTH": 16, "IN_LANES": 1, "OUT_WIDTH": 16, "OUT_LANES": 1}
 cycles:
   - {"condition": "8 frames of 64 samples per execution", "frames": 256, "latency_min": 66, "latency_mean": 66, "latency_max": 66, "interval_min": 64, "interval_mean": 64, "interval_max": 64}

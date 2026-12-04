@@ -3,7 +3,7 @@
 // Ready/Valid stream interface driven by the hulotte::module::Mlp_hw adapter:
 //   input  8 pixels of 5 bits per beat (values 0 to 16), 8 beats per image, in_last on the last one;
 //   output 1 beat per image, the class (4 bits).
-// The weights come from train.py, which also writes the C++ reference src/custom/Mlp_weights.hpp.
+// The weights come from tools/train.py, which also writes the C++ reference src/custom/Mlp_weights.hpp.
 //
 // Architecture: 16 multiply-accumulate units, one per hidden neuron, then 10, one per class.
 //   LOAD    accept a beat of 8 pixels (in_ready high only here: the block applies back-pressure);
@@ -36,7 +36,7 @@ module Mlp_hw #(
     localparam int N_HIDDEN = 16;
     localparam int N_OUT = 10;
 
-    // BEGIN WEIGHTS (written by train.py: do not edit)
+    // BEGIN WEIGHTS (written by tools/train.py: do not edit)
     localparam int HIDDEN_SHIFT = 7;
     localparam logic signed [7:0] W1 [N_HIDDEN][N_IN] = '{
         '{8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0, 8'sd0},
