@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "hulotte": {
+      "command": "hulotte",
+      "args": ["mcp"]
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "hulotte",
+  "version": "0.2.0",
+  "description": "Hulotte for Claude Code: the MCP server of the hulotte command (StreamPU projects with Verilator blocks, checks, Odatix synthesis) and a skill with the method to follow.",
+  "author": {
+    "name": "Camille Leroux"
+  },
+  "homepage": "https://madellimac.github.io/hulotte/",
+  "repository": "https://github.com/madellimac/hulotte",
+  "license": "MIT",
+  "keywords": [
+    "streampu",
+    "aff3ct",
+    "verilator",
+    "systemverilog",
+    "fpga",
+    "hardware-in-the-loop",
+    "mcp"
+  ]
+}

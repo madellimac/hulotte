@@ -160,6 +160,7 @@ def project_files(project_name: str, executable_name: str) -> dict[str, str]:
     return {
         'CMakeLists.txt': render_template('project/CMakeLists.txt.j2', **context),
         'README.md': render_template('project/README.md.j2', **context),
+        'AGENTS.md': render_template('project/AGENTS.md.j2', **context),
         'src/main.cpp': render_template('project/main.cpp.j2', **context),
         'src/Pass_through.hpp': render_template('project/Pass_through.hpp.j2', **context),
         'src/Pass_through.cpp': render_template('project/Pass_through.cpp.j2', **context),
@@ -366,13 +367,13 @@ def record_generated_files(project_dir: Path, files: dict[str, str]) -> None:
 
 
 def generated_subset(files: dict[str, str]) -> dict[str, str]:
-    """The files of a generation that `hulotte update` owns: the CMake file and the module adapters.
+    """The files of a generation that `hulotte update` owns: the CMake file, AGENTS.md and the module adapters.
 
     Hardware descriptions, C implementations and API headers, main.cpp and the example modules
     belong to the user once written.
     """
     return {name: contents for name, contents in files.items()
-            if name == "CMakeLists.txt" or re.fullmatch(r"src/custom/[A-Za-z][A-Za-z0-9_]*\.(hpp|cpp)", name)}
+            if name in ("CMakeLists.txt", "AGENTS.md") or re.fullmatch(r"src/custom/[A-Za-z][A-Za-z0-9_]*\.(hpp|cpp)", name)}
 
 
 def read_adapter_types(header: str, file_name: str, allowed: dict) -> tuple[str, str]:
@@ -392,8 +393,9 @@ def expected_generated_files(project_dir: Path) -> dict[str, str]:
     executable_match = re.search(r"^add_executable\(([A-Za-z_][A-Za-z0-9_]*)", cmake, re.M)
     if not project_match or not executable_match:
         raise ValueError("CMakeLists.txt: cannot read the project and executable names (project(...), add_executable(...))")
-    files = {"CMakeLists.txt": render_template("project/CMakeLists.txt.j2", project_name=project_match.group(1),
-                                               executable_name=executable_match.group(1))}
+    names = {"project_name": project_match.group(1), "executable_name": executable_match.group(1)}
+    files = {"CMakeLists.txt": render_template("project/CMakeLists.txt.j2", **names),
+             "AGENTS.md": render_template("project/AGENTS.md.j2", **names)}
     custom_dir = project_dir / "src/custom"
     for header_path in sorted(custom_dir.glob("*.hpp")) if custom_dir.is_dir() else []:
         name, header = header_path.stem, header_path.read_text(encoding="utf-8")
@@ -1597,6 +1599,7 @@ def build_parser() -> argparse.ArgumentParser:
                               help="output file, .svg, .png, .pdf or .dot (default: chain.svg in the project)")
     graph_parser.add_argument("--build-dir", type=Path, help="CMake build directory (default: build in the project)")
     graph_parser.add_argument("--raw", action="store_true", help="keep the DOT of StreamPU as it is, without redrawing it")
+    subparsers.add_parser("mcp", help="serve Hulotte to coding agents over MCP (stdio); needs pip install \"hulotte[mcp]\"")
     return parser
 
 
@@ -1621,6 +1624,15 @@ def main(argv=None) -> int:
 
     if args.command == "doctor":
         return run_doctor(repository_root)
+
+    if args.command == "mcp":
+        try:
+            from . import mcp_server
+        except ImportError as error:
+            print(f"ERROR: the MCP server needs the MCP Python SDK ({error}): pip install \"hulotte[mcp]\"",
+                  file=sys.stderr)
+            return 1
+        return mcp_server.main()
 
     if args.command == "graph":
         project_dir = args.project_dir.resolve()

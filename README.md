@@ -4,7 +4,15 @@ Hulotte is currently a minimal generator for C++17/CMake projects using StreamPU
 
 Version **0.2.0** is in development (`dev` branch). See [CHANGELOG.md](CHANGELOG.md) for its scope and known limitations.
 
-Documentation: **https://madellimac.github.io/hulotte/** (installation, tutorial, how-to guides, command line reference).
+Documentation: **https://madellimac.github.io/hulotte/** (installation, tutorial, examples, how-to guides, command line reference).
+
+Coding agents: `hulotte mcp` serves Hulotte over MCP (`pip install "hulotte[mcp]"`), and a Claude Code plugin adds a skill with the method to follow:
+
+```text
+/plugin install hulotte --marketplace madellimac/hulotte#dev
+```
+
+See [Use with coding agents](https://madellimac.github.io/hulotte/guides/agents/).
 
 ```sh
 pip install "git+https://github.com/madellimac/hulotte.git@dev"   # provides the `hulotte` command

@@ -53,7 +53,7 @@ class UpdateTests(unittest.TestCase):
             project_dir = self.make_project(Path(temporary_directory))
             registry = json.loads((project_dir / ".hulotte/generated.json").read_text())
             self.assertEqual(sorted(registry["files"]), [
-                "CMakeLists.txt", "src/custom/Decoder_hw.cpp", "src/custom/Decoder_hw.hpp",
+                "AGENTS.md", "CMakeLists.txt", "src/custom/Decoder_hw.cpp", "src/custom/Decoder_hw.hpp",
                 "src/custom/Filter_c.cpp", "src/custom/Filter_c.hpp"])
 
     def test_fresh_project_is_up_to_date(self):

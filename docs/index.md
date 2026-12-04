@@ -86,6 +86,24 @@ hulotte init my_pipeline    # a project you can build right away
 
     [:octicons-arrow-right-24: Wrap C code](guides/cfunction.md)
 
+-   :material-robot-outline:{ .lg .middle } **Ready for coding agents**
+
+    ---
+
+    An MCP server and a Claude Code plugin let an assistant create blocks, wire them, check them and prepare
+    their synthesis with the same method as you.
+
+    [:octicons-arrow-right-24: Use with coding agents](guides/agents.md)
+
+-   :material-image-multiple-outline:{ .lg .middle } **Examples**
+
+    ---
+
+    A FIR filter and a small neural network, each checked bit for bit against its C++ model, with their
+    chains, signals and waveforms.
+
+    [:octicons-arrow-right-24: Examples](examples/index.md)
+
 </div>
 
 ## The workflow

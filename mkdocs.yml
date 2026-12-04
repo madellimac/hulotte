@@ -28,6 +28,7 @@ nav:
       - Measure cycles: guides/cycles.md
       - View waveforms: guides/waveforms.md
       - Draw the chain: guides/graph.md
+      - Use with coding agents: guides/agents.md
       - Update a project: guides/update.md
       - Synthesize with Odatix: guides/synthesis.md
   - Concepts: concepts.md

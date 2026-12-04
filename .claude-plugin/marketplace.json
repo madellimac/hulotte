@@ -1,0 +1,12 @@
+{
+  "name": "hulotte",
+  "owner": { "name": "Camille Leroux" },
+  "description": "Hulotte: hardware blocks in a StreamPU processing chain, from simulation to synthesis.",
+  "plugins": [
+    {
+      "name": "hulotte",
+      "source": "./agents/claude-plugin",
+      "description": "MCP server of the hulotte command and a skill with the method to follow."
+    }
+  ]
+}
